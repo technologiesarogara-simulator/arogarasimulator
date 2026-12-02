@@ -79,6 +79,19 @@ const path = require('path');
     await page.evaluate(() => window.AROLINE.liquid.setMode('manual'));
     if (!(await page.locator('#lq-pidblock').isVisible())) throw Error('manual drawing did not open');
     if (!(await page.locator('#lq-canvas').isVisible())) throw Error('3D view not visible in manual mode');
-    console.log('PASS liquid trace, report, live curve and manual drawing/3D visibility');
+    const route = await page.evaluate(() => {
+      window.AROPID.clear();
+      let a = window.AROPID.addSeg(50,100,250,100,4,'40');
+      window.AROPID.addItem('gate',a.id,0.5);
+      window.AROPID.addSeg(250,100,250,200,4,'40');
+      window.AROPID.render();
+      return {summary:window.AROPID.summary(), image:window.AROPID.image2D(), len:Number(document.getElementById('lq-len').value)};
+    });
+    if (route.summary.legs !== 2 || route.summary.counts[0] !== 1 || !route.image.startsWith('data:image/png') || Math.abs(route.len-route.summary.L)>0.001) throw Error('drawing route or fitting did not update liquid inputs');
+    const beforeUnits = await page.evaluate(() => window.AROLINE.liquid.compute());
+    await page.selectOption('#global-unit-system','US');
+    const afterUnits = await page.evaluate(() => window.AROLINE.liquid.compute());
+    if (Math.abs(beforeUnits.Q-afterUnits.Q)>0.01 || Math.abs(beforeUnits.rho-afterUnits.rho)>0.5 || Math.abs(beforeUnits.L-afterUnits.L)>0.02) throw Error('unit conversion changed physical inputs');
+    console.log('PASS liquid trace, report, live curve, drawing route/fittings, 3D visibility and unit conversion');
   } finally { if(browser) await browser.close(); server.kill(); }
 })().catch(e=>{console.error(e);process.exitCode=1});
