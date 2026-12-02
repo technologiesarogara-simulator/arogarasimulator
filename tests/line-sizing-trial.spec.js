@@ -105,6 +105,14 @@ const path = require('path');
     if (!mixed.first.route || mixed.first.route.length !== 2 || !(mixed.first.route[1].V > mixed.first.route[0].V)) throw Error('mixed bore per-leg velocity failed');
     if (!close(mixed.first.dpTotal, (mixed.first.route.reduce((s,l)=>s+l.dpPa,0)+mixed.first.dpAccelPa)/1e5+mixed.first.dpEq)) throw Error('mixed bore pressure balance failed');
     if (!(mixed.changed.route[0].V > mixed.first.route[0].V)) throw Error('mixed bore route did not recalculate on flow change');
+    const crest = await page.evaluate(() => {
+      window.AROPID.clear(); window.AROPID.addSeg(100,300,100,100,4,'40'); window.AROPID.addSeg(100,100,100,300,4,'40'); window.AROPID.render();
+      document.getElementById('lq-q').value='1'; document.getElementById('lq-pup').value='0.5'; document.getElementById('lq-p-vapour').value='0.7';
+      window.AROLINE.liquid.calc(); return {r:window.AROLINE.liquid.compute(), advisor:document.getElementById('lq-advisor').textContent};
+    });
+    if (!(crest.r.pMinGauge < crest.r.pDown && crest.r.pMinGauge + 1.01325 < 0.7 && crest.r.pDown + 1.01325 > 0.7)) throw Error('route crest minimum not detected');
+    if (!crest.advisor.includes('leg 1 outlet')) throw Error('route minimum not reported in phase check');
+    console.log('PASS route crest phase-pressure screening');
     const beforeUnits = await page.evaluate(() => window.AROLINE.liquid.compute());
     await page.selectOption('#global-unit-system','US');
     const afterUnits = await page.evaluate(() => window.AROLINE.liquid.compute());
