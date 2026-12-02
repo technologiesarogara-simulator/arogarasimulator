@@ -36,5 +36,13 @@ const path = require('path');
     });
     if (!(vacuum.pDown < 0 && vacuum.pDown + 1.01325 > 0 && vacuum.pDownOk)) throw Error('valid vacuum incorrectly rejected');
     console.log('PASS negative gauge pressure with positive absolute pressure');
+    const allowance = await page.evaluate(() => {
+      document.getElementById('lq-len').value = '20';
+      document.getElementById('lq-svc').value = 'Pump discharge';
+      document.getElementById('lq-dpallow').value = '';
+      return window.AROLINE.liquid.compute().dpAllow;
+    });
+    if (Math.abs(allowance - 0.09) > 1e-9) throw Error('bar per 100 m allowance is not scaled to line length');
+    console.log('PASS liquid service pressure-drop allowance');
   } finally { if(browser) await browser.close(); server.kill(); }
 })().catch(e=>{console.error(e);process.exitCode=1});
