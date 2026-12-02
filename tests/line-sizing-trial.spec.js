@@ -113,6 +113,14 @@ const path = require('path');
     if (!(crest.r.pMinGauge < crest.r.pDown && crest.r.pMinGauge + 1.01325 < 0.7 && crest.r.pDown + 1.01325 > 0.7)) throw Error('route crest minimum not detected');
     if (!crest.advisor.includes('leg 1 outlet')) throw Error('route minimum not reported in phase check');
     console.log('PASS route crest phase-pressure screening');
+    const valley = await page.evaluate(() => {
+      window.AROPID.clear(); window.AROPID.addSeg(100,100,100,300,4,'40'); window.AROPID.addSeg(100,300,100,100,4,'40'); window.AROPID.render();
+      document.getElementById('lq-q').value='1'; document.getElementById('lq-pup').value='2'; document.getElementById('lq-p-rated').value='2.5';
+      window.AROLINE.liquid.calc(); return {r:window.AROLINE.liquid.compute(), advisor:document.getElementById('lq-advisor').textContent};
+    });
+    if (!(valley.r.pMaxGauge > 2.5 && valley.r.pUp < 2.5 && valley.r.pDown < 2.5)) throw Error('route valley maximum not detected');
+    if (!valley.advisor.includes('Highest checked pressure at leg 1 outlet')) throw Error('route maximum not reported in rating check');
+    console.log('PASS route valley pressure-rating screening');
     const beforeUnits = await page.evaluate(() => window.AROLINE.liquid.compute());
     await page.selectOption('#global-unit-system','US');
     const afterUnits = await page.evaluate(() => window.AROLINE.liquid.compute());
