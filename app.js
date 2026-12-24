@@ -3101,7 +3101,7 @@ function redrawChartsThemeUpdate() {
   if (state.pump.calculated) {
     const pIn = state.pump.inputs;
     const pOut = state.pump.results;
-    drawPumpChart(pOut.designVolFlow, pIn.diffHead, pOut.staticHead);
+    drawPumpChart(pOut.designVolFlow, pOut.diffHeadCal, pOut.systemStaticHead);
   }
   if (state.line.calculated) {
     const lIn = state.line.inputs;
@@ -3133,20 +3133,11 @@ function drawSinglePumpChart(canvasId, designVolFlow, diffHead, staticHead, char
     return null;
   }
 
-  const rho = (window.getInputValueSI ? window.getInputValueSI("pump-density") : parseFloat(document.getElementById("pump-density").value)) || 997;
-  const g = 9.80665;
-  let staticM = (staticHead * 100000) / (rho * g);
+  const staticM = Number.isFinite(staticHead) ? staticHead : 0;
   
   const qDesign = Math.max(designVolFlow, 1.0);
   const hDesign = Math.max(diffHead, 1.0);
   
-  if (staticM >= hDesign) {
-    staticM = 0.2 * hDesign;
-  }
-  if (staticM < -hDesign) {
-    staticM = -0.5 * hDesign;
-  }
-
   const shutoffHead = 1.25 * hDesign;
   const A = (shutoffHead - hDesign) / (qDesign * qDesign);
   const B = (hDesign - staticM) / (qDesign * qDesign);
@@ -4368,6 +4359,9 @@ function runActualPumpCalculations(isApplyAction) {
        screening model — a vendor curve replaces every figure in it. */
     var NsPred = CURVE ? CURVE.attainableEfficiency : null;
     var predNpshr = NaN, predEff = NaN, pumpCurve = null, opPoint = null, porRegion = null;
+    // Static system head is the difference in destination/source pressure
+    // heads plus the difference in liquid levels, independent of pipe losses.
+    var Hstat = (destA - vesselPressG) * 1e5 / (rho * g) + zDisch - lll;
     if (CURVE && designVolFlow > 0) {
       var NsForCurve = STD ? STD.specificSpeed(pumpSpeedRpm, designVolFlow, diffHeadCal, pumpStages) : NaN;
       predNpshr = predNpshrEarly;
@@ -4391,7 +4385,6 @@ function runActualPumpCalculations(isApplyAction) {
         etaBep: (predictCurve && isFinite(predEff)) ? predEff : pumpEff,
         npshrBep: isFinite(npshr) ? npshr : predNpshr, Ns: NsForCurve });
       pumpCurve.ratedPctBep = ratedPctBep;
-      var Hstat = (destA + (rho * g * (zDisch - zPump)) / 1e5 - vesselPressG - (rho * g * Hs) / 1e5) * 1e5 / (rho * g);
       var sysC = CURVE.systemCurve(Hstat, designVolFlow, diffHeadCal);
       opPoint = CURVE.operatingPoint(pumpCurve, sysC);
       porRegion = opPoint ? CURVE.region(opPoint.pctBep) : null;
@@ -4779,7 +4772,7 @@ function runActualPumpCalculations(isApplyAction) {
       pVapBarA, pVapM, vesselPressA, Hs, staticHeadBar, sucVelHead, sucVelHeadBar, pSucA, pSucTotalA, hSuc, pNet: pSucA,
       npsha, npshMargin, vpSafetyMargin, npshRatio, npshRatioStatus,
       containmentAdvice,
-      cavText, cavType, pDischG, pDischA, pDischTotalA, disVelHead, disVelHeadBar, pumpDp, diffHeadCal, headInvalid, headWarning,
+      cavText, cavType, pDischG, pDischA, pDischTotalA, disVelHead, disVelHeadBar, pumpDp, diffHeadCal, systemStaticHead: Hstat, headInvalid, headWarning,
       shutoffDp, shutoffPressA, shutoffHeadCal, designVolFlow, hydPower, pumpEff,
       bhp, motorEff, mhp, motorSf, motorSelKw, stdMotorKw, stdMotorHp,
       motorLoading, motorStatus, sucNozzle, disNozzle, velSuc, velDis,
@@ -5386,21 +5379,17 @@ function runActualPumpCalculations(isApplyAction) {
       }
     });
 
-    // 3D dynamic update from calculation results
-    if (typeof updatePump3DFromResults === 'function') {
-      updatePump3DFromResults();
-    }
-
-    // Pump curves
-    if (typeof drawPumpChart === 'function') {
-      drawPumpChart(designVolFlow, diffHeadCal, Math.max(0, Hs));
-    }
-    if (typeof drawPumpCharacteristicCurve === "function") {
-      drawPumpCharacteristicCurve(designVolFlow, diffHeadCal, Math.max(0, Hs));
-    }
-    if (typeof drawPumpCavitationCharts === 'function') {
-      drawPumpCavitationCharts(window.state.pump.inputs, window.state.pump.results);
-    }
+    // The efficiency solver can run several passes. Retain only the last
+    // pass's presentation work; intermediate scenes and charts are discarded.
+    var renderPumpPresentation = function () {
+      if (typeof updatePump3DFromResults === 'function') updatePump3DFromResults();
+      if (typeof drawPumpChart === 'function') drawPumpChart(designVolFlow, diffHeadCal, Hstat);
+      if (typeof drawPumpCharacteristicCurve === 'function') drawPumpCharacteristicCurve(designVolFlow, diffHeadCal, Hstat);
+      if (typeof drawPumpCavitationCharts === 'function') drawPumpCavitationCharts(window.state.pump.inputs, window.state.pump.results);
+      updatePumpCharts();
+    };
+    if (_pumpConverging) _pumpPendingPresentation = renderPumpPresentation;
+    else renderPumpPresentation();
 
     // DESIGN ASSISTANT SUGGESTIONS
     const assistantPanel = document.getElementById("pump-assistant-panel");
@@ -5640,7 +5629,7 @@ function runActualPumpCalculations(isApplyAction) {
           '<div style="border:2px solid var(--color-green);background:rgba(0,184,117,0.07);border-radius:var(--radius-sm);overflow:hidden;">'
           + '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(0,184,117,0.14);">'
           +   '<span style="font-size:15px;line-height:1;">&#10003;</span>'
-          +   '<div><div style="color:var(--color-green);font-weight:800;font-family:var(--font-mono);font-size:11px;letter-spacing:0.4px;">DESIGN IS SOUND &mdash; NO AUTO-DESIGN CORRECTION NEEDED</div>'
+          +   '<div><div style="color:var(--color-green);font-weight:800;font-family:var(--font-mono);font-size:11px;letter-spacing:0.4px;">NO AUTOMATED CORRECTION IDENTIFIED</div>'
           +   '<div style="color:var(--text-muted);font-size:9px;margin-top:2px;">Every check below passed on the inputs as entered. Auto-design offers a correction only when one fails.</div></div>'
           + '</div>'
           + (okList ? '<div style="padding:6px 10px 8px;font-size:10px;">' + okList + '</div>' : '')
@@ -5652,8 +5641,6 @@ function runActualPumpCalculations(isApplyAction) {
         // NOTE: click events handled by delegated listener on #pump-assistant-panel (see DOMContentLoaded)
       }
     }
-
-    updatePumpCharts();
 
     logConsole("Pump Sizing OK. NPSHa: " + fromSIDisplay("length-m", npsha, 4) + " | DH: " + fromSIDisplay("length-m", diffHeadCal, 4) + " | Motor: " + fromSIDisplay("power", stdMotorKw, 2) + " | Load: " + motorLoading.toFixed(1) + "%", cavType === "fail" ? "error" : "success");
 
@@ -7026,7 +7013,7 @@ function updatePumpCharts() {
 
   const Q_design = r.designVolFlow || 0;
   const H_design = r.diffHeadCal || 0;
-  const H_static = Math.max(0, r.Hs || 0);
+  const H_static = Number.isFinite(r.systemStaticHead) ? r.systemStaticHead : 0;
   if (Q_design <= 0 || H_design <= 0) return;
 
   const maxQ = Q_design * 1.5;
@@ -7066,12 +7053,12 @@ function updatePumpCharts() {
       type: 'scatter',
       data: {
         datasets: [{
-          label: 'Pump Head Curve (H)',
+          label: 'Illustrative Pump Head Curve (H)',
           data: pumpCurve,
           showLine: true, borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.08)',
           fill: false, tension: 0.4, pointRadius: 0, borderWidth: 2.5
         }, {
-          label: 'System Head Curve (H)',
+          label: 'Estimated System Head Curve (H)',
           data: sysCurve,
           showLine: true, borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,0.08)',
           fill: false, tension: 0.4, pointRadius: 0, borderWidth: 2.5
@@ -7090,7 +7077,7 @@ function updatePumpCharts() {
         },
         scales: {
           x: { type: 'linear', min: 0, max: cQ(maxQ), title: { display: true, text: 'Flow Rate Q (' + sQ + ')', color: '#f59e0b', font: { family: 'monospace', size: 12 } }, ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.12)' } },
-          y: { type: 'linear', min: 0, title: { display: true, text: 'Head H (' + sH + ')', color: '#22c55e', font: { family: 'monospace', size: 12 } }, ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.12)' } }
+          y: { type: 'linear', min: Math.min(0, cH(H_static)), title: { display: true, text: 'Head H (' + sH + ')', color: '#22c55e', font: { family: 'monospace', size: 12 } }, ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.12)' } }
         }
       }
     });
@@ -7707,7 +7694,7 @@ function generateSummaryReport() {
     }
 
     if (typeof drawSinglePumpChart === 'function') {
-      reportPumpChartInstance = drawSinglePumpChart('reportPumpChart', pOut.designVolFlow, pIn.diffHead, pOut.staticHead, reportPumpChartInstance);
+      reportPumpChartInstance = drawSinglePumpChart('reportPumpChart', pOut.designVolFlow, pOut.diffHeadCal, pOut.systemStaticHead, reportPumpChartInstance);
     }
   } else {
     clearPumpReport();
@@ -11458,6 +11445,7 @@ function calculateSTHE() {
     return (p ? p.value : '-') + '/' + (m ? m.value : '-');
   }
   var _pumpConverging = false;
+  var _pumpPendingPresentation = null;
   window.runActualPumpCalculations = function () {
     if (window.ARORESET && window.ARORESET.is('pump')) return;
     if (_pumpConverging) return _pumpCalcRaw.apply(this, arguments);
@@ -11474,12 +11462,18 @@ function calculateSTHE() {
        that oscillates on a band boundary from spinning. */
     var out, guard = 0, before;
     _pumpConverging = true;
+    _pumpPendingPresentation = null;
     try {
       do {
         before = _effBandKey();
         out = _pumpCalcRaw.apply(this, arguments);
       } while (_effBandKey() !== before && ++guard < 4);
-    } finally { _pumpConverging = false; }
+    } finally {
+      _pumpConverging = false;
+      var present = _pumpPendingPresentation;
+      _pumpPendingPresentation = null;
+      if (present) present();
+    }
     return out;
   };
 
