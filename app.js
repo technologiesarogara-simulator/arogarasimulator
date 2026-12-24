@@ -5388,7 +5388,7 @@ function runActualPumpCalculations(isApplyAction) {
       if (typeof drawPumpCavitationCharts === 'function') drawPumpCavitationCharts(window.state.pump.inputs, window.state.pump.results);
       updatePumpCharts();
     };
-    if (_pumpConverging) _pumpPendingPresentation = renderPumpPresentation;
+    if (window.__pumpConverging) window.__pumpPendingPresentation = renderPumpPresentation;
     else renderPumpPresentation();
 
     // DESIGN ASSISTANT SUGGESTIONS
@@ -11444,11 +11444,11 @@ function calculateSTHE() {
     var m = document.querySelector('input[name="meff-radio"]:checked');
     return (p ? p.value : '-') + '/' + (m ? m.value : '-');
   }
-  var _pumpConverging = false;
-  var _pumpPendingPresentation = null;
+  window.__pumpConverging = false;
+  window.__pumpPendingPresentation = null;
   window.runActualPumpCalculations = function () {
     if (window.ARORESET && window.ARORESET.is('pump')) return;
-    if (_pumpConverging) return _pumpCalcRaw.apply(this, arguments);
+    if (window.__pumpConverging) return _pumpCalcRaw.apply(this, arguments);
     /* The efficiency band is auto-selected from the shaft power a pass
        produces, but that power was itself computed on whichever band was
        selected when the pass started — so a single pass always reported the
@@ -11461,17 +11461,17 @@ function calculateSTHE() {
        power, so this settles in two or three passes; the guard stops a case
        that oscillates on a band boundary from spinning. */
     var out, guard = 0, before;
-    _pumpConverging = true;
-    _pumpPendingPresentation = null;
+    window.__pumpConverging = true;
+    window.__pumpPendingPresentation = null;
     try {
       do {
         before = _effBandKey();
         out = _pumpCalcRaw.apply(this, arguments);
       } while (_effBandKey() !== before && ++guard < 4);
     } finally {
-      _pumpConverging = false;
-      var present = _pumpPendingPresentation;
-      _pumpPendingPresentation = null;
+      window.__pumpConverging = false;
+      var present = window.__pumpPendingPresentation;
+      window.__pumpPendingPresentation = null;
       if (present) present();
     }
     return out;

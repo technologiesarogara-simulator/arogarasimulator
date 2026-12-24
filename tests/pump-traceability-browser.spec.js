@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const {spawn}=require('child_process');
 const path=require('path');
+const fs=require('fs');
 (async()=>{
   const server=spawn(process.env.PHE_TEST_PYTHON||'python3',['-m','http.server','9318','--directory',path.join(__dirname,'..')],{stdio:'ignore'});
   let browser;
@@ -9,6 +10,9 @@ const path=require('path');
     await new Promise(r=>setTimeout(r,1500));
     browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM_PATH,headless:true});
     const page=await browser.newPage({viewport:{width:1600,height:1000}});
+    const runtimeErrors=[];
+    page.on('pageerror',e=>runtimeErrors.push(e.message));
+    page.on('console',m=>{if(m.type()==='error' && /ReferenceError|Pump calculation error/.test(m.text()))runtimeErrors.push(m.text());});
     await page.goto('http://localhost:9318/index.html'); await page.click('[data-launch]');
     if(await page.locator('#aro-demo-link').isVisible()){await page.click('#aro-demo-link');await page.fill('#aro-demo-code','ARO-DEV-2026');await page.click('#aro-demo-btn');}
     const inputs={'pump-vol-flow-lhr':50000,'pump-vessel-press-g':0,'pump-vessel-el':3,'pump-vessel-height':2.4,'pump-lll':20,'pump-centreline-el':0,'pump-npshr':3,'pump-dest-a':3.013,'pump-discharge-el':15,'pump-temp-op':25};
@@ -24,8 +28,9 @@ const path=require('path');
     if(!near(r.diffHeadCal,(r.pDischTotalA-r.pSucTotalA)*100000/(rho*9.81))) throw Error('total dynamic head is inconsistent');
     if(!near(r.systemStaticHead,(inp.destA-inp.vesselPressG)*100000/(rho*9.81)+inp.zDisch-inp.lll)) throw Error('system static head does not match pressure and elevation difference');
     const chartStatic=await page.evaluate(()=>{const c=Chart.getChart(document.getElementById('chart-flow-head'));return c && c.data.datasets[1].data[0].y;});
-    if(chartStatic !== null && chartStatic !== undefined && !near(chartStatic,r.systemStaticHead)) throw Error('system curve does not start at the calculated static head: chart='+chartStatic+' expected='+r.systemStaticHead);
-    if(chartStatic == null) console.log('SKIP rendered system curve: Chart.js unavailable in this browser run');
+    if(!near(chartStatic,r.systemStaticHead)) throw Error('system curve missing or does not start at the calculated static head: chart='+chartStatic+' expected='+r.systemStaticHead);
+    if(runtimeErrors.length) throw Error('Pump runtime errors: '+runtimeErrors.join('; '));
+    console.log('PASS rendered system curve uses calculated static head');
     if(!near(r.motorSelKw,r.bhp*r.usedMarginFactor)) throw Error('motor output rating uses wrong power basis');
     if(!near(r.mhp,r.bhp/(r.motorEff/100))) throw Error('electrical input power is incorrect');
     console.log('PASS independently calculated vapour margin, flange NPSHa and motor power bases');
@@ -49,6 +54,17 @@ const path=require('path');
     if(!report.includes('Pump')) throw Error('pump report did not open');
     await page.keyboard.press('Escape');
     console.log('PASS selected nozzle IDs appear in trace and report opens');
+    // Synthetic form events are intentionally ignored by the user-gesture
+    // gate; mark this test's completed run before checking the export.
+    const drawingState=await page.evaluate(()=>{window.AROSTATE.calculated('pump');window.ARODWG.open('pump'); return {svg:!!window.ARODWG.svgFor('pump'),button:!!document.getElementById('aro-dwg-svg')};});
+    if(!drawingState.svg || !drawingState.button) throw Error('pump drawing or export button unavailable: '+JSON.stringify(drawingState));
+    const exportSvg=page.waitForEvent('download',{timeout:10000});
+    await page.evaluate(()=>document.getElementById('aro-dwg-svg').click());
+    const drawing=await exportSvg;
+    const svg=fs.readFileSync(await drawing.path(),'utf8');
+    if(!svg.includes('<svg') || /\bNaN\b|\bundefined\b/.test(svg)) throw Error('exported pump SVG is missing or contains invalid dimensions');
+    console.log('PASS pump drawing exported as valid SVG');
+    await page.keyboard.press('Escape');
     const network=await page.evaluate(()=>{document.getElementById('pump-series-enabled').checked=true;document.getElementById('pump-series-suc').value='10, 100, 0.045, 2\n20, 80, 0.045, 1';document.getElementById('pump-series-dis').value='30, 75, 0.045, 4';runActualPumpCalculations();return {r:window.state.pump.results,i:window.state.pump.inputs};});
     if(!network.r.seriesNetwork.suction.valid || network.r.seriesNetwork.suction.segments.length!==2 || !near(network.i.sucDp,network.r.seriesNetwork.suction.dp_bar) || !near(network.i.dischDp,network.r.seriesNetwork.discharge.dp_bar)) throw Error('series piping losses not applied correctly');
     const parallel=await page.evaluate(()=>{document.getElementById('pump-parallel-enabled').checked=true;document.getElementById('pump-series-suc').value='A,10,100,0.045,2\nB,10,100,0.045,2';document.getElementById('pump-series-dis').value='A,30,75,0.045,4\nB,30,75,0.045,4';runActualPumpCalculations();return {r:window.state.pump.results,i:window.state.pump.inputs};});

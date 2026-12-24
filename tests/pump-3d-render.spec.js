@@ -62,7 +62,7 @@ const ALL_FAMILY_IDS = [
 
 function startServer(port) {
   return new Promise((resolve, reject) => {
-    const srv = spawn('python3', ['-m', 'http.server', String(port), '--directory', ROOT], { stdio: 'pipe' });
+    const srv = spawn(process.env.PHE_TEST_PYTHON || 'python3', ['-m', 'http.server', String(port), '--directory', ROOT], { stdio: 'pipe' });
     let started = false;
     const onData = (d) => { if (!started && /Serving HTTP/i.test(d.toString())) { started = true; resolve(srv); } };
     srv.stdout.on('data', onData);
