@@ -53,9 +53,9 @@ test('buildVendorCurve: sorts unsorted input and reports the correct Qmin/Qmax',
   close(v.head(25), 55, 1e-9, 'head() must interpolate the sorted points correctly regardless of input order');
 });
 
-test('buildVendorCurve: Qbep defaults to the middle entered point when not supplied', () => {
+test('buildVendorCurve: Qbep is unknown when not supplied', () => {
   const v = VEN.buildVendorCurve([{ q: 0, h: 60 }, { q: 50, h: 50 }, { q: 100, h: 30 }], undefined);
-  assert.strictEqual(v.Qbep, 50);
+  assert.ok(Number.isNaN(v.Qbep));
 });
 
 test('buildVendorCurve: atOrPastRange correctly flags extrapolation', () => {

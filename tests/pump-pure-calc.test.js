@@ -157,6 +157,20 @@ test('lineLoss: fitting K-values sum correctly and split fric/fitting drop', () 
 
 console.log('\nAROPUMPCURVE — window.AROPUMPCURVE');
 
+test('system curve retains negative static head and duty point', () => {
+  const c = CURVE.systemCurve(-10, 100, 30);
+  close(c.head(0), -10, 1e-12);
+  close(c.head(50), 0, 1e-12);
+  close(c.head(100), 30, 1e-12);
+});
+
+test('vendor operating point never uses head beyond entered flow range', () => {
+  const p = { Qmin: 20, Qmax: 80, Qbep: 50, head: q => 100-q, eff: () => NaN, npshr: () => NaN };
+  assert.strictEqual(CURVE.operatingPoint(p, {head: () => 90}), null);
+  const inside = CURVE.operatingPoint(p, {head: () => 50});
+  close(inside.Q, 50, 1e-6);
+});
+
 test('npshrPredict: inverts the Nss definition (round-trips through suctionSpecificSpeed)', () => {
   const N = 2900, Q = 150, Nss = 9000;
   const npshr = CURVE.npshrPredict(N, Q, Nss, false);

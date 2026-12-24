@@ -4351,7 +4351,7 @@ function runActualPumpCalculations(isApplyAction) {
         npshrBep: isFinite(npshr) ? npshr : predNpshr, Ns: NsForCurve });
       pumpCurve.ratedPctBep = ratedPctBep;
       var Hstat = (destA + (rho * g * (zDisch - zPump)) / 1e5 - vesselPressG - (rho * g * Hs) / 1e5) * 1e5 / (rho * g);
-      var sysC = CURVE.systemCurve(Math.max(0, Hstat), designVolFlow, diffHeadCal);
+      var sysC = CURVE.systemCurve(Hstat, designVolFlow, diffHeadCal);
       opPoint = CURVE.operatingPoint(pumpCurve, sysC);
       porRegion = opPoint ? CURVE.region(opPoint.pctBep) : null;
       pumpCurve.system = sysC;
