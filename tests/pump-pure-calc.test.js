@@ -40,6 +40,16 @@ function close(actual, expected, tol, msg) {
 
 console.log('AROPUMPSTD — window.AROPUMPSTD');
 
+test('series piping sums independently calculated laminar segment and fitting losses', () => {
+  const Q=0.01, rho=1000, mu=100, rows=[{L:10,D:50,eps:0.045,K:2},{L:20,D:25,eps:0.045,K:1}];
+  let expected=0;
+  for (const s of rows) { const D=s.D/1000, v=(Q/3600)/(Math.PI*D*D/4), Re=rho*v*D/(mu/1000); expected+=(64/Re*s.L/D+s.K)*rho*v*v/2/100000; }
+  const result=STD.seriesLoss(rows,Q,rho,mu);
+  assert.strictEqual(result.valid,true); close(result.dp_bar,expected,1e-12);
+  assert.strictEqual(STD.seriesLoss([{L:10,D:0,eps:0,K:0}],Q,rho,mu).valid,false);
+  assert.strictEqual(STD.seriesLoss([],Q,rho,mu).valid,false);
+});
+
 test('viscousCorrection: B<=1 (thin liquid) applies no correction', () => {
   // Q large, nu tiny -> B well under 1
   const r = STD.viscousCorrection(1, 500, 20, 2900, 1);

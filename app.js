@@ -495,7 +495,7 @@ let undoDebounceTimers = {};
 
 function captureFormState(formSelector) {
   const s = {};
-  document.querySelectorAll(formSelector + ' input, ' + formSelector + ' select').forEach(el => {
+  document.querySelectorAll(formSelector + ' input, ' + formSelector + ' select, ' + formSelector + ' textarea').forEach(el => {
     if (el.id) s[el.id] = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value;
   });
   return s;
@@ -4075,6 +4075,22 @@ function runActualPumpCalculations(isApplyAction) {
   var disLine = pumpLineLoss('dis', designVolFlow);
   if (lineCalcOn('suc') && sucLine) sucDp = sucLine.dp_bar;
   if (lineCalcOn('dis') && disLine) dischDp = disLine.dp_bar;
+  var seriesNetwork = null;
+  if ((document.getElementById('pump-series-enabled') || {}).checked) {
+    var parseSegments = function(id) {
+      var text=(document.getElementById(id) || {}).value || '';
+      return text.split(/\r?\n/).filter(function(s){return s.trim();}).map(function(s){
+        var a=s.split(','); if(a.length!==4 || a.some(function(v){return v.trim()==='' || !Number.isFinite(Number(v));})) return null;
+        return {L:Number(a[0]),D:Number(a[1]),eps:Number(a[2]),K:Number(a[3])};
+      });
+    };
+    var ss = STD.seriesLoss(parseSegments('pump-series-suc'),designVolFlow,rho,mu);
+    var ds = STD.seriesLoss(parseSegments('pump-series-dis'),designVolFlow,rho,mu);
+    seriesNetwork = {suction:ss,discharge:ds};
+    sucDp = ss.valid ? ss.dp_bar : NaN; dischDp = ds.valid ? ds.dp_bar : NaN;
+    var networkInfo=document.getElementById('pump-series-result');
+    if(networkInfo) networkInfo.textContent = ss.valid && ds.valid ? 'Series losses in use: suction '+ss.dp_bar.toFixed(4)+' bar; discharge '+ds.dp_bar.toFixed(4)+' bar. ' + ((ss.segments.concat(ds.segments).some(function(s){return s.transition;})) ? 'Transition flow: friction estimate is uncertain.' : 'Review fitting K and equipment losses.') : 'DATA REQUIRED: '+(!ss.valid ? 'Suction: '+ss.reason+' ' : '')+(!ds.valid ? 'Discharge: '+ds.reason : '');
+  } else { var networkInfoOff=document.getElementById('pump-series-result'); if(networkInfoOff) networkInfoOff.textContent='Series losses are not in use.'; }
   (function () {
     var show = function (side, L, used) {
       var el = document.getElementById(side + '-line-out'); if (!el) return;
@@ -4769,7 +4785,7 @@ function runActualPumpCalculations(isApplyAction) {
       pumpSpeedRpm, pumpStages, doubleSuction, targetSucVel, targetDisVel,
       nu_cSt, visc, pumpEffWater, pumpEffVisc, eqWaterQ, eqWaterH,
       Ns, NsType, Nss, mcsfFrac, mcsfFlow, npshReq, npshCodeOk, speedSuggestion,
-      npshrSource, predNpshr, predEff, predictCurve, nssDesign, tankArrangementOk, vendorAssessment,
+      npshrSource, predNpshr, predEff, predictCurve, nssDesign, tankArrangementOk, vendorAssessment, seriesNetwork,
       curveShutoff: pumpCurve ? pumpCurve.shutoff : NaN,
       opQ: opPoint ? opPoint.Q : NaN, opH: opPoint ? opPoint.H : NaN,
       opPctBep: opPoint ? opPoint.pctBep : NaN, opRegion: porRegion ? porRegion.name : '',
@@ -8501,7 +8517,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Live recalculations on input changes (real-time simulation updates)
-  const pumpInputs = document.querySelectorAll("#pump-form input, #pump-form select");
+  const pumpInputs = document.querySelectorAll("#pump-form input, #pump-form select, #pump-form textarea");
   pumpInputs.forEach(input => {
     /* Typing is coalesced — one recalculation after the pause, not one per
        character. Committing a field (change) recalculates at once, because by

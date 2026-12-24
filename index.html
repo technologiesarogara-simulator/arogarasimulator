@@ -3435,7 +3435,7 @@ body.light-theme .pump-mini-card {
                         </div>
                         <div class="input-cell pump-cell" style="grid-column:1/-1;">
                           <label for="pump-vendor-qh">Vendor flow–head points (one pair per line; m³/h, m)</label>
-                          <textarea id="pump-vendor-qh" class="form-control pump-input" rows="4" oninput="runActualPumpCalculations()" placeholder="0, 60&#10;50, 47.5&#10;100, 20"></textarea>
+                          <textarea id="pump-vendor-qh" class="form-control pump-input" rows="4" placeholder="0, 60&#10;50, 47.5&#10;100, 20"></textarea>
                           <div id="pump-vendor-qh-result" style="font-size:11px;line-height:1.5;margin-top:5px;"></div>
                         </div>
                         <div class="input-cell pump-cell" style="grid-column:1/-1;">
@@ -3447,6 +3447,17 @@ body.light-theme .pump-mini-card {
                 </details>
 
                 <!-- 09 NOZZLE SELECTION -->
+                <details class="pump-accordion">
+                  <summary>08A · SERIES PIPING SEGMENTS <span class="chevron">&#9660;</span></summary>
+                  <div class="acc-content">
+                    <p>Optional single-flow-path series model. Enter one segment per line: length (m), inside diameter (mm), roughness (mm), total fitting K. Values are SI in every unit system. Elevations remain in the vessel and destination inputs.</p>
+                    <label><input type="checkbox" id="pump-series-enabled" class="pump-input"> Use these suction and discharge segment losses</label>
+                    <label for="pump-series-suc">Suction segments</label><textarea id="pump-series-suc" class="form-control pump-input" rows="3" placeholder="15, 100, 0.045, 2.5"></textarea>
+                    <label for="pump-series-dis">Discharge segments</label><textarea id="pump-series-dis" class="form-control pump-input" rows="3" placeholder="60, 80, 0.045, 5"></textarea>
+                    <div id="pump-series-result" style="font-size:11px;line-height:1.5;"></div>
+                    <p>These inputs calculate losses only and do not generate a physical piping route in the drawing or 3D model. Parallel branches, local elevation changes, reducer pressure recovery and individual equipment losses require separate engineering review. Include fitting K using each segment’s velocity.</p>
+                  </div>
+                </details>
                 <details class="pump-accordion" open>
                     <summary>09 &middot; NOZZLE SELECTION <span class="chevron">&#9660;</span></summary>
                     <div class="acc-content input-grid-3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:start;">
