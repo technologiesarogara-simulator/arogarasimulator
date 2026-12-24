@@ -50,6 +50,24 @@ test('series piping sums independently calculated laminar segment and fitting lo
   assert.strictEqual(STD.seriesLoss([],Q,rho,mu).valid,false);
 });
 
+test('parallel equal laminar branches split flow equally and conserve pressure', () => {
+  const branch={L:100,D:50,eps:0.045,K:0}, Q=0.02, rho=1000, mu=100;
+  const out=STD.parallelLoss([{name:'A',rows:[branch]},{name:'B',rows:[branch]}],Q,rho,mu);
+  assert.strictEqual(out.valid,true);
+  close(out.branches[0].Q,Q/2,1e-9); close(out.branches[1].Q,Q/2,1e-9);
+  const D=0.05, v=(Q/2/3600)/(Math.PI*D*D/4), expected=32*(mu/1000)*branch.L*v/(D*D)/100000;
+  close(out.dp_bar,expected,1e-10);
+  close(out.branches[0].dp_bar,out.branches[1].dp_bar,1e-10);
+  assert.strictEqual(STD.parallelLoss([{name:'A',rows:[{L:0,D:50,eps:0,K:0}]},{name:'B',rows:[branch]}],Q,rho,mu).valid,false);
+});
+
+test('parallel laminar branches split inversely with length for equal bores', () => {
+  const out=STD.parallelLoss([{name:'short',rows:[{L:10,D:50,eps:0,K:0}]},{name:'long',rows:[{L:30,D:50,eps:0,K:0}]}],0.02,1000,100);
+  assert.strictEqual(out.valid,true);
+  close(out.branches[0].Q,0.015,1e-8); close(out.branches[1].Q,0.005,1e-8);
+  close(out.branches[0].dp_bar,out.branches[1].dp_bar,1e-10);
+});
+
 test('viscousCorrection: B<=1 (thin liquid) applies no correction', () => {
   // Q large, nu tiny -> B well under 1
   const r = STD.viscousCorrection(1, 500, 20, 2900, 1);

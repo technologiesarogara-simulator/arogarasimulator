@@ -3378,6 +3378,7 @@ body.light-theme .pump-mini-card {
                 <!-- 08 MACHINE DATA — needed by the standards checks -->
                 <details class="pump-accordion" open>
                     <summary>08 &middot; MACHINE DATA <span class="chevron">&#9660;</span></summary>
+                    <div style="padding:10px 14px;line-height:1.5;font-size:12px;border-left:3px solid #d97706;">The predicted head curve, BEP, impeller suction and suction-specific-speed fields in this section are for rotodynamic (centrifugal, mixed/axial and applicable submersible) pump screening. They are not a positive-displacement pump performance model. For gear, screw, lobe, piston, diaphragm or peristaltic pumps, obtain displacement, slip, suction limits, driver load and relief protection from the manufacturer.</div>
                     <div class="acc-content input-grid-3" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:start;">
                         <div class="input-cell pump-cell">
                           <label for="pump-speed">Pump Speed</label>
@@ -3448,14 +3449,16 @@ body.light-theme .pump-mini-card {
 
                 <!-- 09 NOZZLE SELECTION -->
                 <details class="pump-accordion">
-                  <summary>08A · SERIES PIPING SEGMENTS <span class="chevron">&#9660;</span></summary>
+                  <summary>08A · PIPING SEGMENTS <span class="chevron">&#9660;</span></summary>
                   <div class="acc-content">
-                    <p>Optional single-flow-path series model. Enter one segment per line: length (m), inside diameter (mm), roughness (mm), total fitting K. Values are SI in every unit system. Elevations remain in the vessel and destination inputs.</p>
+                    <p>Single-phase liquid piping loss screening can be used for the system connected to either a rotodynamic or a positive-displacement pump. Enter one segment per line: length (m), inside diameter (mm), roughness (mm), total fitting K. Values are SI in every unit system. Elevations remain in the vessel and destination inputs. It does not calculate positive-displacement pulsation, suction acceleration head or transient pressure.</p>
                     <label><input type="checkbox" id="pump-series-enabled" class="pump-input"> Use these suction and discharge segment losses</label>
+                    <label><input type="checkbox" id="pump-parallel-enabled" class="pump-input"> Treat each side as parallel paths between common nodes</label>
+                    <p>For parallel paths, prefix each row with its branch name: A, length, ID, roughness, K. Repeat the branch name for segments in series within that branch. Enter two or more branches per side; common pipe must be included separately outside this model. Nodes are assumed at equal elevation.</p>
                     <label for="pump-series-suc">Suction segments</label><textarea id="pump-series-suc" class="form-control pump-input" rows="3" placeholder="15, 100, 0.045, 2.5"></textarea>
                     <label for="pump-series-dis">Discharge segments</label><textarea id="pump-series-dis" class="form-control pump-input" rows="3" placeholder="60, 80, 0.045, 5"></textarea>
                     <div id="pump-series-result" style="font-size:11px;line-height:1.5;"></div>
-                    <p>These inputs calculate losses only and do not generate a physical piping route in the drawing or 3D model. Parallel branches, local elevation changes, reducer pressure recovery and individual equipment losses require separate engineering review. Include fitting K using each segment’s velocity.</p>
+                    <p>These inputs calculate losses only and do not generate a physical piping route in the drawing or 3D model. Different branch elevations, reducer pressure recovery and individual equipment losses require separate engineering review. Include fitting K using each segment’s velocity.</p>
                   </div>
                 </details>
                 <details class="pump-accordion" open>

@@ -4077,19 +4077,27 @@ function runActualPumpCalculations(isApplyAction) {
   if (lineCalcOn('dis') && disLine) dischDp = disLine.dp_bar;
   var seriesNetwork = null;
   if ((document.getElementById('pump-series-enabled') || {}).checked) {
+    var parallelNetwork = !!(document.getElementById('pump-parallel-enabled') || {}).checked;
     var parseSegments = function(id) {
       var text=(document.getElementById(id) || {}).value || '';
-      return text.split(/\r?\n/).filter(function(s){return s.trim();}).map(function(s){
-        var a=s.split(','); if(a.length!==4 || a.some(function(v){return v.trim()==='' || !Number.isFinite(Number(v));})) return null;
-        return {L:Number(a[0]),D:Number(a[1]),eps:Number(a[2]),K:Number(a[3])};
+      var groups=Object.create(null), invalid=false;
+      var rows=text.split(/\r?\n/).filter(function(s){return s.trim();}).map(function(s){
+        var a=s.split(','), name=parallelNetwork ? a.shift().trim() : '';
+        if((parallelNetwork && !name) || a.length!==4 || a.some(function(v){return v.trim()==='' || !Number.isFinite(Number(v));})) { invalid=true; return null; }
+        var row={L:Number(a[0]),D:Number(a[1]),eps:Number(a[2]),K:Number(a[3])};
+        if(parallelNetwork) (groups[name] || (groups[name]=[])).push(row);
+        return row;
       });
+      if(invalid) return parallelNetwork ? [] : [null];
+      return parallelNetwork ? Object.keys(groups).map(function(name){return {name:name,rows:groups[name]};}) : rows;
     };
-    var ss = STD.seriesLoss(parseSegments('pump-series-suc'),designVolFlow,rho,mu);
-    var ds = STD.seriesLoss(parseSegments('pump-series-dis'),designVolFlow,rho,mu);
+    var networkFn = parallelNetwork ? STD.parallelLoss : STD.seriesLoss;
+    var ss = networkFn(parseSegments('pump-series-suc'),designVolFlow,rho,mu);
+    var ds = networkFn(parseSegments('pump-series-dis'),designVolFlow,rho,mu);
     seriesNetwork = {suction:ss,discharge:ds};
     sucDp = ss.valid ? ss.dp_bar : NaN; dischDp = ds.valid ? ds.dp_bar : NaN;
     var networkInfo=document.getElementById('pump-series-result');
-    if(networkInfo) networkInfo.textContent = ss.valid && ds.valid ? 'Series losses in use: suction '+ss.dp_bar.toFixed(4)+' bar; discharge '+ds.dp_bar.toFixed(4)+' bar. ' + ((ss.segments.concat(ds.segments).some(function(s){return s.transition;})) ? 'Transition flow: friction estimate is uncertain.' : 'Review fitting K and equipment losses.') : 'DATA REQUIRED: '+(!ss.valid ? 'Suction: '+ss.reason+' ' : '')+(!ds.valid ? 'Discharge: '+ds.reason : '');
+    if(networkInfo) networkInfo.textContent = ss.valid && ds.valid ? (parallelNetwork ? 'Parallel-path' : 'Series') + ' losses in use: suction '+ss.dp_bar.toFixed(4)+' bar; discharge '+ds.dp_bar.toFixed(4)+' bar. ' + ((ss.segments.concat(ds.segments).some(function(s){return s.transition;})) ? 'Transition flow: friction estimate is uncertain.' : 'Review fitting K and equipment losses.') : 'DATA REQUIRED: '+(!ss.valid ? 'Suction: '+ss.reason+' ' : '')+(!ds.valid ? 'Discharge: '+ds.reason : '');
   } else { var networkInfoOff=document.getElementById('pump-series-result'); if(networkInfoOff) networkInfoOff.textContent='Series losses are not in use.'; }
   (function () {
     var show = function (side, L, used) {

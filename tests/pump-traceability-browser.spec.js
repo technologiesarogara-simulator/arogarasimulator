@@ -25,6 +25,8 @@ const path=require('path');
     if(!near(r.motorSelKw,r.bhp*r.usedMarginFactor)) throw Error('motor output rating uses wrong power basis');
     if(!near(r.mhp,r.bhp/(r.motorEff/100))) throw Error('electrical input power is incorrect');
     console.log('PASS independently calculated vapour margin, flange NPSHa and motor power bases');
+    const timing=await page.evaluate(()=>{let t=performance.now();runActualPumpCalculations();return performance.now()-t;});
+    console.log('Pump recalculation time (headless browser): '+timing.toFixed(0)+' ms');
     const selected=await page.evaluate(()=>{
       const suc=document.getElementById('pump-check-suc-nozzle-select'), dis=document.getElementById('pump-check-dis-nozzle-select');
       const options=e=>Array.from(e.options).map(o=>Number(o.value)).filter(v=>v>0);
@@ -45,6 +47,9 @@ const path=require('path');
     console.log('PASS selected nozzle IDs appear in trace and report opens');
     const network=await page.evaluate(()=>{document.getElementById('pump-series-enabled').checked=true;document.getElementById('pump-series-suc').value='10, 100, 0.045, 2\n20, 80, 0.045, 1';document.getElementById('pump-series-dis').value='30, 75, 0.045, 4';runActualPumpCalculations();return {r:window.state.pump.results,i:window.state.pump.inputs};});
     if(!network.r.seriesNetwork.suction.valid || network.r.seriesNetwork.suction.segments.length!==2 || !near(network.i.sucDp,network.r.seriesNetwork.suction.dp_bar) || !near(network.i.dischDp,network.r.seriesNetwork.discharge.dp_bar)) throw Error('series piping losses not applied correctly');
+    const parallel=await page.evaluate(()=>{document.getElementById('pump-parallel-enabled').checked=true;document.getElementById('pump-series-suc').value='A,10,100,0.045,2\nB,10,100,0.045,2';document.getElementById('pump-series-dis').value='A,30,75,0.045,4\nB,30,75,0.045,4';runActualPumpCalculations();return {r:window.state.pump.results,i:window.state.pump.inputs};});
+    if(!parallel.r.seriesNetwork.suction.valid || Math.abs(parallel.r.seriesNetwork.suction.branches[0].Q-parallel.r.designVolFlow/2)>0.001) throw Error('parallel branch flow split failed');
+    await page.evaluate(()=>{document.getElementById('pump-parallel-enabled').checked=false;});
     const invalidNetwork=await page.evaluate(()=>{document.getElementById('pump-series-dis').value='30,0,0.045,4';runActualPumpCalculations();return window.state.pump.results;});
     if(invalidNetwork.seriesNetwork.discharge.valid || Number.isFinite(invalidNetwork.diffHeadCal)) throw Error('invalid segment diameter produced a valid head');
     await page.evaluate(()=>{document.getElementById('pump-series-enabled').checked=false;runActualPumpCalculations();});
