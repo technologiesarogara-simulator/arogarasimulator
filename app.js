@@ -3945,7 +3945,7 @@ function runActualPumpCalculations(isApplyAction) {
   const vpFromFluid = (window.AROVP && window.AROVP.has(fluidVal) && isFinite(tempOpC))
     ? window.AROVP.pBarA(fluidVal, tempOpC) : NaN;
   const pVapBarA = isNaN(vpUserVal)
-    ? (isFinite(vpFromFluid) ? vpFromFluid : 0)
+    ? (isFinite(vpFromFluid) ? vpFromFluid : NaN)
     : vpUserVal;
   const pVapM = (pVapBarA * 100000) / (rho * g);
   const vpMDisp = document.getElementById("pump-vapor-pres-m-display");
@@ -4250,18 +4250,22 @@ function runActualPumpCalculations(isApplyAction) {
 
     const npsha      = hSuc + sucVelHead - pVapM;
     const npshMargin = npsha - npshr;
-    const vpSafetyMargin = npsha - pVapM;
+    const vpSafetyMargin = hSuc - pVapM;
     const npshRatio  = npshr > 0 ? npsha / npshr : 0;
 
     let npshRatioStatus = "";
-    if (!isFinite(npshr) || npshr <= 0) npshRatioStatus = "DATA REQUIRED - ENTER VENDOR NPSH3";
+    if (!isFinite(npsha)) npshRatioStatus = "DATA REQUIRED - VAPOUR PRESSURE AND SUCTION BASIS";
+    else if (!isFinite(npshr) || npshr <= 0) npshRatioStatus = "DATA REQUIRED - ENTER VENDOR NPSHr";
     else if (npshRatio < 1.0)       npshRatioStatus = "CRITICAL - CAVITATION";
     else if (npshRatio < 1.1)  npshRatioStatus = "RISKY - Monitor closely";
     else if (npshRatio < 1.5)  npshRatioStatus = "ACCEPTABLE";
     else                        npshRatioStatus = "GOOD - Safe margin";
 
     let cavText, cavType;
-    if (!isFinite(npshr) || npshr <= 0) {
+    if (!isFinite(npsha)) {
+      cavText = "DATA REQUIRED - VAPOUR PRESSURE / SUCTION BASIS";
+      cavType = "warn";
+    } else if (!isFinite(npshr) || npshr <= 0) {
       cavText = "DATA REQUIRED - NPSHr";
       cavType = "warn";
     } else if (npsha < npshr) {
@@ -4378,7 +4382,7 @@ function runActualPumpCalculations(isApplyAction) {
     const apiMargin = STD ? STD.driverMargin(bhp) : { factor: 1.10, band: '—', clause: 'API 610 Table 12' };
     const sfFactor = 1 + motorSf / 100;
     const usedMarginFactor = Math.max(apiMargin.factor, sfFactor);
-    const motorSelKw = mhp * usedMarginFactor;
+    const motorSelKw = bhp * usedMarginFactor;
     let stdMotorKw;
     if (pumpCorrections.motorPowerOverride !== null) {
       stdMotorKw = pumpCorrections.motorPowerOverride;

@@ -1,0 +1,28 @@
+'use strict';
+const {chromium}=require('playwright');
+const {spawn}=require('child_process');
+const path=require('path');
+(async()=>{
+  const server=spawn(process.env.PHE_TEST_PYTHON||'python3',['-m','http.server','9318','--directory',path.join(__dirname,'..')],{stdio:'ignore'});
+  let browser;
+  try {
+    await new Promise(r=>setTimeout(r,1500));
+    browser=await chromium.launch({executablePath:process.env.PW_CHROMIUM_PATH,headless:true});
+    const page=await browser.newPage({viewport:{width:1600,height:1000}});
+    await page.goto('http://localhost:9318/index.html'); await page.click('[data-launch]');
+    if(await page.locator('#aro-demo-link').isVisible()){await page.click('#aro-demo-link');await page.fill('#aro-demo-code','ARO-DEV-2026');await page.click('#aro-demo-btn');}
+    const inputs={'pump-vol-flow-lhr':50000,'pump-vessel-press-g':0,'pump-vessel-el':3,'pump-vessel-height':2.4,'pump-lll':20,'pump-centreline-el':0,'pump-npshr':3,'pump-dest-a':3.013,'pump-discharge-el':15,'pump-temp-op':25};
+    for(const [id,value] of Object.entries(inputs)) await page.evaluate(({id,value})=>{let e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));},{id,value});
+    await page.evaluate(()=>document.getElementById('pump-form').requestSubmit()); await page.waitForTimeout(1000);
+    const {r,rho}=await page.evaluate(()=>({r:window.state.pump.results,rho:window.state.pump.inputs.rho}));
+    const near=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<1e-6;
+    if(!near(r.vpSafetyMargin,(r.pSucA-r.pVapBarA)*100000/(rho*9.81))) throw Error('static vapour margin is incorrect');
+    if(!near(r.npsha,r.vpSafetyMargin+r.sucVelHead)) throw Error('flange NPSHa energy balance is inconsistent');
+    if(!near(r.motorSelKw,r.bhp*r.usedMarginFactor)) throw Error('motor output rating uses wrong power basis');
+    if(!near(r.mhp,r.bhp/(r.motorEff/100))) throw Error('electrical input power is incorrect');
+    console.log('PASS independently calculated vapour margin, flange NPSHa and motor power bases');
+    const missing=await page.evaluate(()=>{document.getElementById('pump-fluid').value='custom'; document.getElementById('pump-vapor-pres').value=''; runActualPumpCalculations(); return window.state.pump.results;});
+    if(Number.isFinite(missing.pVapBarA) || Number.isFinite(missing.npsha) || missing.cavType !== 'warn') throw Error('missing vapour pressure was presented as safe or zero');
+    console.log('PASS missing vapour pressure is not treated as zero or safe');
+  }finally{if(browser)await browser.close();server.kill();}
+})().catch(e=>{console.error(e);process.exitCode=1});
