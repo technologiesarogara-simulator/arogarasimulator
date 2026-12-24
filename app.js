@@ -4287,15 +4287,21 @@ function runActualPumpCalculations(isApplyAction) {
        fed straight through to the head, the power and the motor size. */
     const staticDischM     = zDisch - zPump;
     const staticDischBar   = (rho * g * staticDischM) / 100000;
-    const pDischG          = destA + staticDischBar + dischDp;
+    // Destination is treated as a large vessel with negligible surface velocity.
+    // The calculated total pressure at the discharge flange includes velocity head.
+    const disVelHead = velDis * velDis / (2 * g);
+    const disVelHeadBar = rho * g * disVelHead / 100000;
+    const pDischTotalG = destA + staticDischBar + dischDp;
+    const pDischG          = pDischTotalG - disVelHeadBar;
     const pDischA          = pDischG + pAtm;
+    const pDischTotalA = pDischA + disVelHeadBar;
 
     // Differential Head
     /* Pump differential head stays on the pre-existing total-suction-head
        basis. pSucA above is the flange's static pressure for NPSHa; adding
        its velocity head here prevents a cosmetic correction to the pressure
        display from changing the hydraulic duty and motor selection. */
-    const pumpDp      = pDischA - pSucTotalA;
+    const pumpDp      = pDischTotalA - pSucTotalA;
     const diffHeadCal = (pumpDp * 100000) / (rho * g);
 
     /* A zero or negative differential head means the discharge side already
@@ -4724,7 +4730,7 @@ function runActualPumpCalculations(isApplyAction) {
       pVapBarA, pVapM, vesselPressA, Hs, staticHeadBar, sucVelHead, sucVelHeadBar, pSucA, pSucTotalA, hSuc, pNet: pSucA,
       npsha, npshMargin, vpSafetyMargin, npshRatio, npshRatioStatus,
       containmentAdvice,
-      cavText, cavType, pDischG, pDischA, pumpDp, diffHeadCal, headInvalid, headWarning,
+      cavText, cavType, pDischG, pDischA, pDischTotalA, disVelHead, disVelHeadBar, pumpDp, diffHeadCal, headInvalid, headWarning,
       shutoffDp, shutoffPressA, shutoffHeadCal, designVolFlow, hydPower, pumpEff,
       bhp, motorEff, mhp, motorSf, motorSelKw, stdMotorKw, stdMotorHp,
       motorLoading, motorStatus, sucNozzle, disNozzle, velSuc, velDis,
