@@ -4226,6 +4226,17 @@ function runActualPumpCalculations(isApplyAction) {
      nozzle is never smaller than the discharge it feeds. */
   if (sucNozzle.id < disNozzle.id) sucNozzle = disNozzle;
 
+  // A user-selected nozzle is the hydraulic bore, not merely an advice check.
+  // Preserve the calculated pair separately for the recommendation display.
+  const autoSucNozzle = sucNozzle, autoDisNozzle = disNozzle;
+  function selectedNozzle(id, fallback) {
+    const el = document.getElementById(id);
+    const picked = el && el.value !== '' ? Number(el.value) : NaN;
+    return Number.isFinite(picked) ? (STANDARD_NOZZLES.find(n => Math.abs(n.id - picked) < 0.1) || fallback) : fallback;
+  }
+  sucNozzle = selectedNozzle('pump-check-suc-nozzle-select', autoSucNozzle);
+  disNozzle = selectedNozzle('pump-check-dis-nozzle-select', autoDisNozzle);
+
   const areaSuc = (Math.PI / 4) * Math.pow(sucNozzle.id / 1000, 2);
   const velSuc  = Q_m3s / areaSuc;
   const areaDis = (Math.PI / 4) * Math.pow(disNozzle.id / 1000, 2);
@@ -5114,8 +5125,8 @@ function runActualPumpCalculations(isApplyAction) {
     setTxt("sum-pump-motor", fmtMot.value + " " + fmtMot.symbol);
     /* The nozzle table already carries the inch mark in its NPS string, so
        nothing is appended here — doing so printed 3"" instead of 3". */
-    setTxt("sum-pump-suc-nozzle", 'Auto: NPS ' + sucNozzle.nps + ' | Selected: ' + nozzleLabel(checkSucNozzleObj));
-    setTxt("sum-pump-dis-nozzle", 'Auto: NPS ' + disNozzle.nps + ' | Selected: ' + nozzleLabel(checkDisNozzleObj));
+    setTxt("sum-pump-suc-nozzle", 'Auto: NPS ' + autoSucNozzle.nps + ' | Selected: ' + nozzleLabel(checkSucNozzleObj));
+    setTxt("sum-pump-dis-nozzle", 'Auto: NPS ' + autoDisNozzle.nps + ' | Selected: ' + nozzleLabel(checkDisNozzleObj));
     var fmtSucVel = fmt(velSuc, "velocity", 3);
     var fmtDisVel = fmt(velDis, "velocity", 3);
     var fmtCheckSucVel = fmt(velCheckSuc, "velocity", 3);
