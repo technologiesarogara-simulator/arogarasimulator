@@ -3434,8 +3434,13 @@ body.light-theme .pump-mini-card {
                           </label>
                         </div>
                         <div class="input-cell pump-cell" style="grid-column:1/-1;">
+                          <label for="pump-vendor-qh">Vendor flow–head points (one pair per line; m³/h, m)</label>
+                          <textarea id="pump-vendor-qh" class="form-control pump-input" rows="4" oninput="runActualPumpCalculations()" placeholder="0, 60&#10;50, 47.5&#10;100, 20"></textarea>
+                          <div id="pump-vendor-qh-result" style="font-size:11px;line-height:1.5;margin-top:5px;"></div>
+                        </div>
+                        <div class="input-cell pump-cell" style="grid-column:1/-1;">
                           <div style="font-family:var(--font-mono);font-size:10.5px;color:#94a3b8;line-height:1.5;padding:6px 8px;background:rgba(56,189,248,0.06);border-left:2px solid #38bdf8;border-radius:3px;">
-                            Speed, stages and impeller suction feed the ANSI/HI 9.6.7 viscosity correction and the API 610 specific-speed checks. Nozzle targets are ordinary pump-nozzle practice — the suction figure keeps velocity head out of NPSHa, the discharge figure is well below a line velocity. A predicted NPSHr or efficiency is a screening figure: a value you type, or a vendor curve, overrides it.
+                            Entered Q–H points give a separate vendor-head intersection with the estimated system curve. Efficiency, NPSHr, BEP and motor sizing still need vendor data and are not taken from these head-only points. Enter values in the stated SI units.
                           </div>
                         </div>
                     </div>

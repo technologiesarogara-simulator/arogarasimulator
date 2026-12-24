@@ -4373,6 +4373,20 @@ function runActualPumpCalculations(isApplyAction) {
       porRegion = opPoint ? CURVE.region(opPoint.pctBep) : null;
       pumpCurve.system = sysC;
     }
+    // Vendor Q–H is evaluated separately: no efficiency, BEP or NPSHr
+    // can be inferred from head-only data or from the predicted curve.
+    var vendorAssessment = null;
+    var vendorText = document.getElementById('pump-vendor-qh');
+    var vendorResult = document.getElementById('pump-vendor-qh-result');
+    var rawVendor = vendorText ? vendorText.value.trim() : '';
+    if (rawVendor) {
+      var vendorLines = rawVendor.split(/\r?\n/).filter(function(x){return x.trim();});
+      var vendorPoints = vendorLines.map(function(x){var f=x.split(',');return f.length === 2 && f.every(function(z){return z.trim() !== '' && Number.isFinite(Number(z));}) ? {q:Number(f[0]),h:Number(f[1])} : null;});
+      var vc = vendorPoints.some(function(p){return !p || p.q < 0 || p.h < 0;}) ? {valid:false,reason:'Each line must contain a non-negative flow, head pair.'} : window.AROPUMPVENDOR.buildVendorCurve(vendorPoints, NaN);
+      var vp = vc.valid && pumpCurve && pumpCurve.system ? CURVE.operatingPoint(vc, pumpCurve.system) : null;
+      vendorAssessment = {valid:!!vc.valid, reason:vc.reason || '', min:vc.Qmin, max:vc.Qmax, points:vc.points || [], operating:vp ? {Q:vp.Q,H:vp.H} : null};
+      if (vendorResult) vendorResult.textContent = !vc.valid ? 'DATA REQUIRED: ' + vc.reason : vp ? 'Vendor Q–H / estimated system intersection: ' + vp.Q.toFixed(2) + ' m³/h, ' + vp.H.toFixed(2) + ' m. Head-only data; confirm efficiency, NPSHr and BEP with vendor.' : 'No supported intersection within the entered vendor flow range, or system data unavailable.';
+    } else if (vendorResult) vendorResult.textContent = 'DATA REQUIRED: enter manufacturer Q–H points to assess an intersection.';
 
     /* ── ANSI/HI 9.6.7 — VISCOUS PERFORMANCE CORRECTION ──────────────────
        Viscosity was read from the panel and then ignored, so a thick liquid
@@ -4755,7 +4769,7 @@ function runActualPumpCalculations(isApplyAction) {
       pumpSpeedRpm, pumpStages, doubleSuction, targetSucVel, targetDisVel,
       nu_cSt, visc, pumpEffWater, pumpEffVisc, eqWaterQ, eqWaterH,
       Ns, NsType, Nss, mcsfFrac, mcsfFlow, npshReq, npshCodeOk, speedSuggestion,
-      npshrSource, predNpshr, predEff, predictCurve, nssDesign, tankArrangementOk,
+      npshrSource, predNpshr, predEff, predictCurve, nssDesign, tankArrangementOk, vendorAssessment,
       curveShutoff: pumpCurve ? pumpCurve.shutoff : NaN,
       opQ: opPoint ? opPoint.Q : NaN, opH: opPoint ? opPoint.H : NaN,
       opPctBep: opPoint ? opPoint.pctBep : NaN, opRegion: porRegion ? porRegion.name : '',
