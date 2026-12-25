@@ -3136,30 +3136,13 @@ function drawSinglePumpChart(canvasId, designVolFlow, diffHead, staticHead, char
 
   const staticM = Number.isFinite(staticHead) ? staticHead : 0;
   
-  const qDesign = Math.max(designVolFlow, 1.0);
-  const hDesign = Math.max(diffHead, 1.0);
-  
-  const shutoffHead = 1.25 * hDesign;
-  const A = (shutoffHead - hDesign) / (qDesign * qDesign);
-  const B = (hDesign - staticM) / (qDesign * qDesign);
-
-  const flowData = [];
-  const pumpHeadData = [];
-  const sysHeadData = [];
-  
-  const steps = 15;
-  const maxFlow = qDesign * 1.5;
-  
-  for (let i = 0; i <= steps; i++) {
-    const q = (maxFlow / steps) * i;
-    flowData.push(q);
-    
-    const hPump = Math.max(0, shutoffHead - A * q * q);
-    pumpHeadData.push(hPump);
-    
-    const hSys = staticM + B * q * q;
-    sysHeadData.push(hSys);
-  }
+  const qDesign = designVolFlow;
+  const hDesign = diffHead;
+  const calculatedPoints = window.state?.pump?.results?.curvePoints || [];
+  const validPoints = calculatedPoints.filter(p => Number.isFinite(p.q) && Number.isFinite(p.h) && Number.isFinite(p.s));
+  const flowData = validPoints.map(p => p.q);
+  const pumpHeadData = validPoints.map(p => p.h);
+  const sysHeadData = validPoints.map(p => p.s);
 
   const themeColors = getThemeColors();
   const isLight = document.body.classList.contains("theme-day");
@@ -3169,14 +3152,14 @@ function drawSinglePumpChart(canvasId, designVolFlow, diffHead, staticHead, char
   const optColor = isLight ? "#0f172a" : "#ffffff";
 
   const opData = new Array(flowData.length).fill(null);
-  const opIndex = Math.min(steps, Math.round((qDesign / maxFlow) * steps));
-  opData[opIndex] = hDesign;
+  const opIndex = validPoints.findIndex(p => Math.abs(p.q - qDesign) <= Math.max(1e-9, Math.abs(qDesign) * 1e-9));
+  if (opIndex >= 0) opData[opIndex] = hDesign;
 
   const data = {
     labels: flowData.map(q => q.toFixed(1)),
     datasets: [
       {
-        label: 'Pump Head Curve (m)',
+        label: 'Predicted pump head (m)',
         data: pumpHeadData,
         borderColor: pumpColor,
         backgroundColor: 'rgba(255, 117, 56, 0.1)',
@@ -3186,7 +3169,7 @@ function drawSinglePumpChart(canvasId, designVolFlow, diffHead, staticHead, char
         tension: 0.2
       },
       {
-        label: 'System Head Curve (m)',
+        label: 'Estimated system head, Q² basis (m)',
         data: sysHeadData,
         borderColor: sysColor,
         backgroundColor: 'rgba(0, 196, 160, 0.05)',
@@ -3196,7 +3179,7 @@ function drawSinglePumpChart(canvasId, designVolFlow, diffHead, staticHead, char
         tension: 0.2
       },
       {
-        label: 'Operating Point',
+        label: 'Design duty',
         data: opData,
         borderColor: optColor,
         backgroundColor: optColor,
@@ -7105,30 +7088,26 @@ function updatePumpCharts() {
   const flowCanvas = document.getElementById('chart-flow-head');
   if (flowCanvas) {
     const ctx = flowCanvas.getContext('2d');
-    const pumpCurve = [];
-    const sysCurve = [];
-    for (let i = 0; i <= 30; i++) {
-      const q = (maxQ / 30) * i;
-      pumpCurve.push({ x: cQ(q), y: cH(H_shutoff * (1 - 0.7 * Math.pow(q / maxQ, 2))) });
-      sysCurve.push({ x: cQ(q), y: cH(H_static + k_sys * Math.pow(q, 2)) });
-    }
+    const points = Array.isArray(r.curvePoints) ? r.curvePoints : [];
+    const pumpCurve = points.filter(p => Number.isFinite(p.q) && Number.isFinite(p.h)).map(p => ({x:cQ(p.q),y:cH(p.h)}));
+    const sysCurve = points.filter(p => Number.isFinite(p.q) && Number.isFinite(p.s)).map(p => ({x:cQ(p.q),y:cH(p.s)}));
 
     if (pumpFlowHeadChart) pumpFlowHeadChart.destroy();
     pumpFlowHeadChart = new Chart(ctx, {
       type: 'scatter',
       data: {
         datasets: [{
-          label: 'Illustrative Pump Head Curve (H)',
+          label: 'Predicted pump head (screening)',
           data: pumpCurve,
-          showLine: true, borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.08)',
+          showLine: true, borderColor: '#f59e0b', borderDash: [6, 4], backgroundColor: 'rgba(245,158,11,0.08)',
           fill: false, tension: 0.4, pointRadius: 0, borderWidth: 2.5
         }, {
-          label: 'Estimated System Head Curve (H)',
+          label: 'Estimated system head (Q² basis)',
           data: sysCurve,
           showLine: true, borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,0.08)',
           fill: false, tension: 0.4, pointRadius: 0, borderWidth: 2.5
         }, {
-          label: 'Operating Point (Q=' + cQ(Q_design).toFixed(qDp) + ' ' + sQ + ', H=' + cH(H_design).toFixed(hDp) + ' ' + sH + ')',
+          label: 'Design duty (Q=' + cQ(Q_design).toFixed(qDp) + ' ' + sQ + ', H=' + cH(H_design).toFixed(hDp) + ' ' + sH + ')',
           data: [{ x: cQ(Q_design), y: cH(H_design) }],
           borderColor: '#ffffff', backgroundColor: '#f59e0b',
           pointRadius: 7, pointHoverRadius: 10, showLine: false, borderWidth: 2
