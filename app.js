@@ -4230,7 +4230,8 @@ function runActualPumpCalculations(isApplyAction) {
   const amd = document.getElementById("active-motor-eff-disp");
   if (amd) amd.textContent = motorEff.toFixed(1);
 
-  const motorSf = parseFloat(document.getElementById("pump-motor-sf")?.value) || 20;
+  const motorSfInput = parseFloat(document.getElementById("pump-motor-sf")?.value);
+  const motorSf = Number.isFinite(motorSfInput) ? motorSfInput : 20;
 
   // NOZZLE SIZING
   let sucNozzle, disNozzle;
