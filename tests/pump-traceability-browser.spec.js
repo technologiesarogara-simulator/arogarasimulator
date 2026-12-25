@@ -65,6 +65,16 @@ const fs=require('fs');
     if(!svg.includes('<svg') || /\bNaN\b|\bundefined\b/.test(svg)) throw Error('exported pump SVG is missing or contains invalid dimensions');
     console.log('PASS pump drawing exported as valid SVG');
     await page.keyboard.press('Escape');
+    await page.evaluate(()=>{const e=document.getElementById('pump-results');if(e)e.style.setProperty('display','flex','important');document.getElementById('pump-livepanel-3d').scrollIntoView();});
+    const familyIds=await page.evaluate(()=>Array.from(document.querySelectorAll('[data-flow-pick][data-decision="family"]')).map(e=>e.getAttribute('data-pick-id')));
+    if(familyIds.length<2) throw Error('pump family shortlist does not show two choices');
+    for(const familyId of familyIds){
+      await page.evaluate(id=>{const b=Array.from(document.querySelectorAll('[data-flow-pick][data-decision="family"]')).find(e=>e.getAttribute('data-pick-id')===id);if(b)b.click();},familyId);
+      await page.waitForTimeout(700);
+      const view=await page.evaluate(()=>{const v=window.pumpLiveViewer3D;if(!v||!v.currentGroup)return null;const s=new THREE.Box3().setFromObject(v.currentGroup).getSize(new THREE.Vector3());return {family:v.familyId,children:v.currentGroup.children.length,size:[s.x,s.y,s.z]};});
+      if(!view||view.family!==familyId||!view.children||view.size.some(n=>!Number.isFinite(n)||n<=0))throw Error('pump 3D mesh did not update for '+familyId+': '+JSON.stringify(view));
+    }
+    console.log('PASS pump 3D meshes update for visible family choices');
     const network=await page.evaluate(()=>{document.getElementById('pump-series-enabled').checked=true;document.getElementById('pump-series-suc').value='10, 100, 0.045, 2\n20, 80, 0.045, 1';document.getElementById('pump-series-dis').value='30, 75, 0.045, 4';runActualPumpCalculations();return {r:window.state.pump.results,i:window.state.pump.inputs};});
     if(!network.r.seriesNetwork.suction.valid || network.r.seriesNetwork.suction.segments.length!==2 || !near(network.i.sucDp,network.r.seriesNetwork.suction.dp_bar) || !near(network.i.dischDp,network.r.seriesNetwork.discharge.dp_bar)) throw Error('series piping losses not applied correctly');
     const parallel=await page.evaluate(()=>{document.getElementById('pump-parallel-enabled').checked=true;document.getElementById('pump-series-suc').value='A,10,100,0.045,2\nB,10,100,0.045,2';document.getElementById('pump-series-dis').value='A,30,75,0.045,4\nB,30,75,0.045,4';runActualPumpCalculations();return {r:window.state.pump.results,i:window.state.pump.inputs};});
