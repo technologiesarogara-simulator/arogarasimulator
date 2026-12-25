@@ -8,9 +8,10 @@
    Bump CACHE on each release so old assets are cleared. */
 /* R5 is intentionally a new cache namespace.  A chart-control change must
    never be masked by an earlier installed PWA worker. */
-var CACHE = 'arogara-v157-chart-controls-r5';
-var SHELL = ['/', '/index.html', '/manifest.json',
-  '/icon-192.png', '/icon-512.png', '/icon-512-maskable.png'];
+var CACHE = 'arogara-v158-scoped-shell';
+var APP_ROOT = new URL('./', self.registration.scope).pathname;
+var SHELL = ['', 'index.html', 'manifest.json',
+  'icon-192.png', 'icon-512.png', 'icon-512-maskable.png'].map(function (p) { return APP_ROOT + p; });
 
 /* Belt-and-suspenders for the update banner in index.html: install already
    calls skipWaiting() unconditionally below, so a worker should rarely sit
@@ -66,7 +67,7 @@ self.addEventListener('fetch', function (e) {
         }
         return res;
       }).catch(function () {
-        return caches.match(req).then(function (r) { return r || caches.match('/index.html'); });
+        return caches.match(req).then(function (r) { return r || caches.match(APP_ROOT + 'index.html'); });
       })
     );
     return;
