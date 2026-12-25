@@ -1385,16 +1385,16 @@ function initPump3D(container) {
   pump3D.controls.target.set(0.5, 1.5, 0);
 
   // --- Lighting ---
-  const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+  const ambient = new THREE.AmbientLight(0xffffff, 0.45);
   pump3D.scene.add(ambient);
   const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
   dirLight.position.set(6, 10, 5);
   dirLight.castShadow = true;
   pump3D.scene.add(dirLight);
-  const saffronPt = new THREE.PointLight(0xff7538, 1.2, 12);
+  const saffronPt = new THREE.PointLight(0xffffff, 0.42, 12);
   saffronPt.position.set(3, 4, 3);
   pump3D.scene.add(saffronPt);
-  const greenPt = new THREE.PointLight(0x00b875, 0.8, 10);
+  const greenPt = new THREE.PointLight(0xe2edff, 0.28, 10);
   greenPt.position.set(-2, 1, -2);
   pump3D.scene.add(greenPt);
 
@@ -1870,20 +1870,21 @@ function initPump3D(container) {
   motorGroup.position.set(pumpX, elbowY, 0);
 
   const motorMat = new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.35, metalness: 0.8 });
-  const motorGeo = new THREE.CylinderGeometry(0.32, 0.32, 1.1, 16);
+  const motorGeo = new THREE.CylinderGeometry(0.32, 0.32, 1.1, 32);
   motorGeo.rotateX(Math.PI / 2);
   const motorMesh = new THREE.Mesh(motorGeo, motorMat);
   motorMesh.position.z = -0.85;
   motorMesh.castShadow = true;
   motorGroup.add(motorMesh);
 
-  // Motor cooling ribs
-  const ribGeo = new THREE.TorusGeometry(0.34, 0.015, 8, 24);
-  ribGeo.rotateX(Math.PI / 2);
-  const ribMat = new THREE.MeshStandardMaterial({ color: 0x0d47a1, roughness: 0.5 });
-  for (let i = 0; i < 5; i++) {
-    const rib = new THREE.Mesh(ribGeo.clone(), ribMat);
-    rib.position.set(0, 0, -0.45 - i * 0.2);
+  // Axial cooling fins follow the motor frame rather than forming rings.
+  const ribGeo = new THREE.BoxGeometry(0.045, 0.035, 0.85);
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x174f83, roughness: 0.48, metalness: 0.45 });
+  for (let i = 0; i < 16; i++) {
+    const angle = i * Math.PI * 2 / 16;
+    const rib = new THREE.Mesh(ribGeo, ribMat);
+    rib.position.set(Math.cos(angle) * 0.33, Math.sin(angle) * 0.33, -0.85);
+    rib.rotation.z = angle - Math.PI / 2;
     motorGroup.add(rib);
   }
 
@@ -1907,7 +1908,7 @@ function initPump3D(container) {
      of a gap with a rod through it. */
   const shaftGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.26, 20);
   shaftGeo.rotateX(Math.PI / 2);
-  const shaftMat = new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.35, roughness: 0.55 });
+  const shaftMat = new THREE.MeshStandardMaterial({ color: 0x8f9ba5, metalness: 0.6, roughness: 0.48 });
   const shaftMesh = new THREE.Mesh(shaftGeo, shaftMat);
   shaftMesh.position.z = -0.2;
   motorGroup.add(shaftMesh);
