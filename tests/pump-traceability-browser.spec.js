@@ -56,7 +56,15 @@ const fs=require('fs');
     console.log('PASS selected nozzle IDs appear in trace and report opens');
     // Synthetic form events are intentionally ignored by the user-gesture
     // gate; mark this test's completed run before checking the export.
-    const drawingState=await page.evaluate(()=>{window.AROSTATE.calculated('pump');window.ARODWG.open('pump'); return {svg:!!window.ARODWG.svgFor('pump'),button:!!document.getElementById('aro-dwg-svg')};});
+    await page.evaluate(()=>{window.AROSTATE.calculated('pump');window.AROENG.report();});
+    const pdfEvent=page.waitForEvent('download',{timeout:90000});
+    await page.evaluate(()=>{const b=document.getElementById('aro-rep-pdf');if(!b)throw Error('report PDF control missing');b.click();});
+    const pdf=await pdfEvent;
+    const pdfBytes=fs.readFileSync(await pdf.path());
+    if(pdfBytes.subarray(0,5).toString()!=='%PDF-' || pdfBytes.length<1000)throw Error('exported report is not a valid PDF');
+    console.log('PASS pump report exported as PDF');
+    await page.keyboard.press('Escape');
+    const drawingState=await page.evaluate(()=>{window.ARODWG.open('pump'); return {svg:!!window.ARODWG.svgFor('pump'),button:!!document.getElementById('aro-dwg-svg')};});
     if(!drawingState.svg || !drawingState.button) throw Error('pump drawing or export button unavailable: '+JSON.stringify(drawingState));
     const exportSvg=page.waitForEvent('download',{timeout:10000});
     await page.evaluate(()=>document.getElementById('aro-dwg-svg').click());
@@ -75,6 +83,21 @@ const fs=require('fs');
       if(!view||view.family!==familyId||!view.children||view.size.some(n=>!Number.isFinite(n)||n<=0))throw Error('pump 3D mesh did not update for '+familyId+': '+JSON.stringify(view));
     }
     console.log('PASS pump 3D meshes update for visible family choices');
+    const allMeshes=await page.evaluate(()=>{
+      const src=renderPumpLivePanel._last, container=document.getElementById('pump-livepanel-3d');
+      return Object.keys(AROPUMPLIVEPANEL.FAMILY_TO_ARCHETYPE).map(id=>{
+        const panel=AROPUMPLIVEPANEL.buildLivePumpPanelData({familyId:id,duty:src.duty,nozzles:src.nozzles,moc:src.moc});
+        updatePumpLiveViewer3D(panel,container);
+        const v=window.pumpLiveViewer3D, size=v.currentGroup && new THREE.Box3().setFromObject(v.currentGroup).getSize(new THREE.Vector3());
+        return {id,actual:v.familyId,ok:!!size && v.currentGroup.children.length>0 && [size.x,size.y,size.z].every(n=>Number.isFinite(n)&&n>0)};
+      });
+    });
+    if(allMeshes.length!==23||allMeshes.some(x=>!x.ok||x.id!==x.actual))throw Error('pump family 3D geometry failed: '+JSON.stringify(allMeshes.filter(x=>!x.ok||x.id!==x.actual)));
+    const cutaway=await page.evaluate(()=>{const c=document.getElementById('pump-3d-cutaway');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}));const before=window.pumpLiveViewer3D.caseMat.transparent;c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}));const after=window.pumpLiveViewer3D.caseMat.transparent;return {before,after};});
+    if(cutaway.before!==false||cutaway.after!==true)throw Error('pump cutaway control failed: '+JSON.stringify(cutaway));
+    const controls=await page.evaluate(()=>{const v=window.pumpLiveViewer3D,c=document.getElementById('pump-3d-flowsim');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}));const off=!v.flowGroup||!v.flowGroup.visible;c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}));const on=!v.flowGroup||v.flowGroup.visible;document.querySelector('[data-pump3d-target="livepanel"][data-pump3d-view="top"]').click();return {off,on,phi:v.controls.targetSpherical.phi};});
+    if(!controls.off||!controls.on||Math.abs(controls.phi)>0.1)throw Error('pump flow or camera control failed: '+JSON.stringify(controls));
+    console.log('PASS all 23 pump family geometries, cutaway, flow and camera controls');
     const network=await page.evaluate(()=>{document.getElementById('pump-series-enabled').checked=true;document.getElementById('pump-series-suc').value='10, 100, 0.045, 2\n20, 80, 0.045, 1';document.getElementById('pump-series-dis').value='30, 75, 0.045, 4';runActualPumpCalculations();return {r:window.state.pump.results,i:window.state.pump.inputs};});
     if(!network.r.seriesNetwork.suction.valid || network.r.seriesNetwork.suction.segments.length!==2 || !near(network.i.sucDp,network.r.seriesNetwork.suction.dp_bar) || !near(network.i.dischDp,network.r.seriesNetwork.discharge.dp_bar)) throw Error('series piping losses not applied correctly');
     const parallel=await page.evaluate(()=>{document.getElementById('pump-parallel-enabled').checked=true;document.getElementById('pump-series-suc').value='A,10,100,0.045,2\nB,10,100,0.045,2';document.getElementById('pump-series-dis').value='A,30,75,0.045,4\nB,30,75,0.045,4';runActualPumpCalculations();return {r:window.state.pump.results,i:window.state.pump.inputs};});
@@ -86,6 +109,8 @@ const fs=require('fs');
     console.log('PASS series network input, loss application and invalid segment rejection');
     const vendor=await page.evaluate(()=>{const r=window.state.pump.results, q=r.designVolFlow, h=r.diffHeadCal;document.getElementById('pump-vendor-qh').value=`${q*0.5},${h+20}\n${q},${h}\n${q*1.5},${Math.max(0,h-20)}`;runActualPumpCalculations();return window.state.pump.results.vendorAssessment;});
     if(!vendor.valid || !vendor.operating || Math.abs(vendor.operating.Q-r.designVolFlow)>0.01) throw Error('vendor head intersection is inconsistent');
+    const performance=await page.evaluate(()=>{const q=window.state.pump.results.designVolFlow;document.getElementById('pump-vendor-performance').value=`${q*0.5},60,2\n${q*1.5},80,4`;runActualPumpCalculations();return window.state.pump.results.vendorAssessment.performance;});
+    if(!performance.valid||Math.abs(performance.efficiency-70)>0.01||Math.abs(performance.npshr-3)>0.01)throw Error('vendor performance interpolation failed');
     const invalidVendor=await page.evaluate(()=>{document.getElementById('pump-vendor-qh').value='1, 20\n1, 10';runActualPumpCalculations();return window.state.pump.results.vendorAssessment;});
     if(invalidVendor.valid) throw Error('duplicate vendor flows accepted');
     console.log('PASS vendor head intersection and duplicate-flow rejection');

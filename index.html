@@ -3440,8 +3440,13 @@ body.light-theme .pump-mini-card {
                           <div id="pump-vendor-qh-result" style="font-size:11px;line-height:1.5;margin-top:5px;"></div>
                         </div>
                         <div class="input-cell pump-cell" style="grid-column:1/-1;">
+                          <label for="pump-vendor-performance">Vendor performance points (flow m³/h, efficiency %, NPSHr m)</label>
+                          <textarea id="pump-vendor-performance" class="form-control pump-input" rows="3" placeholder="25, 65, 2.0&#10;50, 75, 3.2&#10;75, 72, 4.5"></textarea>
+                          <div id="pump-vendor-performance-result" style="font-size:11px;line-height:1.5;margin-top:5px;"></div>
+                        </div>
+                        <div class="input-cell pump-cell" style="grid-column:1/-1;">
                           <div style="font-family:var(--font-mono);font-size:10.5px;color:#94a3b8;line-height:1.5;padding:6px 8px;background:rgba(56,189,248,0.06);border-left:2px solid #38bdf8;border-radius:3px;">
-                            Entered Q–H points give a separate vendor-head intersection with the estimated system curve. Efficiency, NPSHr, BEP and motor sizing still need vendor data and are not taken from these head-only points. Enter values in the stated SI units.
+                            Entered Q–H points give a separate vendor-head intersection with the estimated system curve. Optional performance points show interpolated vendor efficiency and NPSHr at that flow only within their entered range. They do not replace the sizing inputs, motor rating or the vendor's certified selection. Enter values in the stated SI units.
                           </div>
                         </div>
                     </div>

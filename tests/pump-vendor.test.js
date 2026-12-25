@@ -75,5 +75,16 @@ test('integration: a vendor curve plugs into the real AROPUMPCURVE.operatingPoin
   close(op.pctBep, 100, 1e-3);
 });
 
+test('vendor performance interpolates within range and never extrapolates', () => {
+  const p = VEN.buildPerformanceCurve([{q:100,eff:70,npshr:5},{q:50,eff:80,npshr:3}]);
+  assert.ok(p.valid); close(p.efficiency(75),75,1e-9); close(p.npshr(75),4,1e-9);
+  assert.ok(Number.isNaN(p.efficiency(49))); assert.ok(Number.isNaN(p.npshr(101)));
+});
+test('vendor performance rejects duplicates and invalid efficiency or NPSHr', () => {
+  assert.ok(VEN.buildPerformanceCurve([{q:0,eff:0,npshr:2},{q:10,eff:80,npshr:3}]).valid);
+  assert.ok(!VEN.buildPerformanceCurve([{q:5,eff:75,npshr:2},{q:5,eff:80,npshr:3}]).valid);
+  assert.ok(!VEN.buildPerformanceCurve([{q:5,eff:101,npshr:2},{q:10,eff:80,npshr:3}]).valid);
+  assert.ok(!VEN.buildPerformanceCurve([{q:5,eff:75,npshr:-1},{q:10,eff:80,npshr:3}]).valid);
+});
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail > 0 ? 1 : 0);

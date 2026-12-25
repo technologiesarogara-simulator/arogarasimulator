@@ -4405,6 +4405,25 @@ function runActualPumpCalculations(isApplyAction) {
       if (vendorResult) vendorResult.textContent = !vc.valid ? 'DATA REQUIRED: ' + vc.reason : vp ? 'Vendor Q–H / estimated system intersection: ' + vp.Q.toFixed(2) + ' m³/h, ' + vp.H.toFixed(2) + ' m. Head-only data; confirm efficiency, NPSHr and BEP with vendor.' : 'No supported intersection within the entered vendor flow range, or system data unavailable.';
     } else if (vendorResult) vendorResult.textContent = 'DATA REQUIRED: enter manufacturer Q–H points to assess an intersection.';
 
+    var perfInput = document.getElementById('pump-vendor-performance');
+    var perfOutput = document.getElementById('pump-vendor-performance-result');
+    var perfText = perfInput ? perfInput.value.trim() : '';
+    if (perfText) {
+      var perfPoints = perfText.split(/\r?\n/).filter(function(x){return x.trim();}).map(function(x){
+        var f=x.split(','); return f.length === 3 && f.every(function(z){return z.trim() !== '' && Number.isFinite(Number(z));})
+          ? {q:Number(f[0]),eff:Number(f[1]),npshr:Number(f[2])} : null;
+      });
+      var perf = window.AROPUMPVENDOR.buildPerformanceCurve(perfPoints);
+      var perfFlow = vendorAssessment && vendorAssessment.operating ? vendorAssessment.operating.Q : NaN;
+      var perfEff = perf.valid ? perf.efficiency(perfFlow) : NaN;
+      var perfNpshr = perf.valid ? perf.npshr(perfFlow) : NaN;
+      if (!vendorAssessment) vendorAssessment = {valid:false,reason:'Enter vendor Q–H points to determine an operating flow.',points:[],operating:null};
+      vendorAssessment.performance = {valid:perf.valid,reason:perf.reason || '',min:perf.min,max:perf.max,points:perf.points || [],flow:perfFlow,efficiency:perfEff,npshr:perfNpshr};
+      if (perfOutput) perfOutput.textContent = !perf.valid ? 'DATA REQUIRED: ' + perf.reason : !Number.isFinite(perfEff)
+        ? 'No supported vendor operating point within the performance data flow range; no extrapolation.'
+        : 'At vendor Q–H / estimated system intersection: efficiency ' + perfEff.toFixed(1) + ' %, NPSHr ' + perfNpshr.toFixed(2) + ' m. Interpolated vendor inputs; sizing inputs are unchanged.';
+    } else if (perfOutput) perfOutput.textContent = 'Optional: enter vendor performance points to evaluate efficiency and NPSHr.';
+
     /* ── ANSI/HI 9.6.7 — VISCOUS PERFORMANCE CORRECTION ──────────────────
        Viscosity was read from the panel and then ignored, so a thick liquid
        was sized on its water efficiency and the shaft came out under-powered.
