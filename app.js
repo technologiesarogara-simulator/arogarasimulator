@@ -3911,8 +3911,21 @@ function runActualPumpCalculations(isApplyAction) {
   const dsDate        = document.getElementById("pump-ds-date")?.value || "";
   const dsRev         = document.getElementById("pump-ds-rev")?.value || "";
   const pumpOpCount   = parseInt(document.getElementById("pump-operating-count")?.value) || 1;
-  const rho           = siOf("pump-density", 1000);
-  const mu            = parseFloat(document.getElementById("pump-viscosity")?.value) || 1.0;
+  const rho           = siOf("pump-density", NaN);
+  const mu            = parseFloat(document.getElementById("pump-viscosity")?.value);
+  const fluidValidation = document.getElementById('pump-fluid-validation');
+  if (!(Number.isFinite(rho) && rho > 0 && Number.isFinite(mu) && mu > 0)) {
+    if (fluidValidation) { fluidValidation.textContent = 'Enter a positive liquid density and dynamic viscosity for this fluid before calculating.'; fluidValidation.style.display = 'block'; }
+    if (window.state && window.state.pump && window.state.pump.calculated) {
+      window.state.pump.calculated = false;
+      window.state.pump.results = null;
+      var invalidPumpOutput = document.getElementById('pump-output-section');
+      if (invalidPumpOutput) invalidPumpOutput.style.display = 'none';
+      if (window.AROSTATE && window.AROSTATE.error) window.AROSTATE.error('pump', 'Positive fluid density and viscosity are required.');
+    }
+    return;
+  }
+  if (fluidValidation) fluidValidation.style.display = 'none';
 
   /* ONE operating temperature. Minimum and maximum were carried only so the
      maximum could index a water vapour-pressure table; vapour pressure is now
@@ -5750,6 +5763,7 @@ function refreshPumpRequired() {
     var raw = String(el.value).trim();
     var num = parseFloat(raw);
     var blank = raw === '' || raw === null || isNaN(num) || (num === 0 && el.dataset.touched !== '1');
+    if (id === 'pump-density' || id === 'pump-viscosity') blank = !Number.isFinite(num) || num <= 0;
     // Vessel pressure is a special case: on an atmospheric suction source it is
     // forced to a fixed, correct 0 and made read-only (see applyVesselPressMode),
     // so the user can never "touch" it — that fixed 0 is complete, not missing.
@@ -6355,7 +6369,7 @@ function placeSelectedPumpInIndustrialTab(attempt) {
   var selectedBox = document.getElementById('pump-livepanel-box');
   var primaryHeading = document.getElementById('pump-primary-3d-heading');
   var primaryPause = document.getElementById('btn-anim-pause-pump');
-  if (primaryHeading) primaryHeading.textContent = '3D LOOP SIMULATION';
+  if (primaryHeading) primaryHeading.textContent = 'ANALYTICAL LOOP — GENERIC CENTRIFUGAL ILLUSTRATION';
   if (primaryPause) primaryPause.style.display = '';
   var panels = window.ARO3DI && window.ARO3DI.panels ? window.ARO3DI.panels() : null;
   var industrial = panels && panels.pump;
@@ -8170,6 +8184,8 @@ document.addEventListener("DOMContentLoaded", () => {
            temperature and the vapour pressure are cleared for the engineer to
            supply rather than left showing the last fluid's numbers. */
         const tOp = document.getElementById("pump-temp-op");
+        if (pumpDensityInput) { pumpDensityInput.value = ''; delete pumpDensityInput.dataset.userOverride; }
+        if (pumpViscosityInput) { pumpViscosityInput.value = ''; delete pumpViscosityInput.dataset.userOverride; }
         if (tOp) tOp.value = '';
         if (pumpVaporPresInput) { pumpVaporPresInput.value = ''; pumpVaporPresInput.readOnly = false; }
         syncPumpVapourPressure();

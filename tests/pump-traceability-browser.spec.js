@@ -119,5 +119,12 @@ const fs=require('fs');
     const missing=await page.evaluate(()=>{document.getElementById('pump-fluid').value='custom'; document.getElementById('pump-vapor-pres').value=''; runActualPumpCalculations(); return window.state.pump.results;});
     if(Number.isFinite(missing.pVapBarA) || Number.isFinite(missing.npsha) || missing.cavType !== 'warn') throw Error('missing vapour pressure was presented as safe or zero');
     console.log('PASS missing vapour pressure is not treated as zero or safe');
+    const custom=await page.evaluate(()=>{const f=document.getElementById('pump-fluid');f.value='custom';f.dispatchEvent(new Event('change',{bubbles:true}));runActualPumpCalculations();return {density:document.getElementById('pump-density').value,viscosity:document.getElementById('pump-viscosity').value,calculated:window.state.pump.calculated,message:document.getElementById('pump-fluid-validation').textContent};});
+    if(custom.density!==''||custom.viscosity!==''||custom.calculated||!custom.message.includes('positive'))throw Error('custom fluid accepted inherited or missing properties: '+JSON.stringify(custom));
+    const customValid=await page.evaluate(()=>{document.getElementById('pump-density').value='1100';document.getElementById('pump-viscosity').value='5';runActualPumpCalculations();return {calculated:window.state.pump.calculated,rho:window.state.pump.inputs.rho,mu:window.state.pump.inputs.mu};});
+    if(!customValid.calculated||!near(customValid.rho,1100)||!near(customValid.mu,5))throw Error('valid custom properties were not used: '+JSON.stringify(customValid));
+    const invalidViscosity=await page.evaluate(()=>{document.getElementById('pump-viscosity').value='-1';runActualPumpCalculations();return window.state.pump.calculated;});
+    if(invalidViscosity)throw Error('negative viscosity produced a pump calculation');
+    console.log('PASS custom fluid requires explicit density and viscosity');
   }finally{if(browser)await browser.close();server.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1});
