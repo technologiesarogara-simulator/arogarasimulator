@@ -4176,7 +4176,8 @@ function runActualPumpCalculations(isApplyAction) {
 
   const destA          = siOf("pump-dest-a", 5);
   const zDisch         = siOf("pump-discharge-el", 10);
-  const shutoffMargin  = parseFloat(document.getElementById("pump-shutoff-margin")?.value) || 20;
+  const shutoffMarginInput = parseFloat(document.getElementById("pump-shutoff-margin")?.value);
+  const shutoffMargin = Number.isFinite(shutoffMarginInput) ? shutoffMarginInput : 20;
 
   /* MACHINE DATA — the standards checks need the speed, the stage count and
      whether the first stage is double suction. */
@@ -4315,7 +4316,7 @@ function runActualPumpCalculations(isApplyAction) {
       cavText = "MARGINAL - Monitor";
       cavType = "warn";
     } else {
-      cavText = "SAFE - NO CAVITATION";
+      cavText = "NPSH MARGIN MET - VERIFY VENDOR AND SERVICE CONDITIONS";
       cavType = "ok";
     }
 
@@ -4363,7 +4364,9 @@ function runActualPumpCalculations(isApplyAction) {
     // Shut-off
     const shutoffDp      = pumpDp * (1 + shutoffMargin / 100);
     const shutoffPressA  = pSucTotalA + shutoffDp;
-    const shutoffHeadCal = (shutoffPressA * 100000) / (rho * g);
+    // Differential head excludes suction pressure; the discharge pressure is
+    // only a preliminary estimate at the flowing suction total pressure.
+    const shutoffHeadCal = (shutoffDp * 100000) / (rho * g);
 
     /* ── PREDICTED PUMP CURVE ────────────────────────────────────────────
        With the duty and the machine data known, the pump itself can be
@@ -5244,7 +5247,7 @@ function runActualPumpCalculations(isApplyAction) {
       const bannerMsg = statusBanner.querySelector(".banner-message");
       if (cavType === "ok") {
         statusBanner.classList.add("banner-teal");
-        if (bannerMsg) bannerMsg.textContent = "STABLE - NO CAVITATION. NPSHa: " + fmtNpsha.value + " " + fmtNpsha.symbol + " | Motor: " + fromSIDisplay("power", stdMotorKw, 2);
+        if (bannerMsg) bannerMsg.textContent = "NPSH MARGIN MET - VERIFY VENDOR AND SERVICE CONDITIONS. NPSHa: " + fmtNpsha.value + " " + fmtNpsha.symbol + " | Motor: " + fromSIDisplay("power", stdMotorKw, 2);
       } else if (cavType === "warn") {
         statusBanner.classList.add("banner-amber");
         if (bannerMsg) bannerMsg.textContent = "WARNING - NPSH MARGIN BELOW LIMIT. Margin: " + fmtMarginV.value + " " + fmtMarginV.symbol;

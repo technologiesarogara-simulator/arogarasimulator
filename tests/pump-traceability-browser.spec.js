@@ -20,6 +20,16 @@ const fs=require('fs');
     await page.evaluate(()=>document.getElementById('pump-form').requestSubmit()); await page.waitForTimeout(1000);
     const {r,rho,inp}=await page.evaluate(()=>({r:window.state.pump.results,rho:window.state.pump.inputs.rho,inp:window.state.pump.inputs}));
     const near=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<1e-6;
+    for (const margin of [0, 20]) {
+      const result = await page.evaluate(m => {
+        document.getElementById('pump-shutoff-margin').value = String(m);
+        runActualPumpCalculations();
+        return window.state.pump.results;
+      }, margin);
+      const expected = result.diffHeadCal * (1 + margin / 100);
+      if (!near(result.shutoffHeadCal, expected)) throw Error('Differential shut-off head wrong at '+margin+'%: '+result.shutoffHeadCal+' expected '+expected);
+      console.log('PASS differential shut-off head at '+margin+'%: actual='+result.shutoffHeadCal+' m, independent expected='+expected+' m');
+    }
     if(!near(r.vpSafetyMargin,(r.pSucA-r.pVapBarA)*100000/(rho*9.81))) throw Error('static vapour margin is incorrect');
     if(!near(r.npsha,r.vpSafetyMargin+r.sucVelHead)) throw Error('flange NPSHa energy balance is inconsistent');
     const surfaceNpsh=inp.vesselPressA*100000/(rho*9.81)+(inp.lll-inp.zPump)-inp.sucDp*100000/(rho*9.81)-r.pVapBarA*100000/(rho*9.81);
