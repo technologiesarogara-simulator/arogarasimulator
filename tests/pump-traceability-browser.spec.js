@@ -74,6 +74,8 @@ const fs=require('fs');
     console.log('PASS pump drawing exported as valid SVG');
     await page.keyboard.press('Escape');
     await page.evaluate(()=>{const e=document.getElementById('pump-results');if(e)e.style.setProperty('display','flex','important');document.getElementById('pump-livepanel-3d').scrollIntoView();});
+    const initialVisual=await page.evaluate(()=>({flow:document.getElementById('pump-3d-flowsim').checked,cutaway:document.getElementById('pump-3d-cutaway').checked,transparent:window.pumpLiveViewer3D.caseMat.transparent}));
+    if(initialVisual.flow||initialVisual.cutaway||initialVisual.transparent)throw Error('pump should start with solid casing and flow overlay off: '+JSON.stringify(initialVisual));
     const familyIds=await page.evaluate(()=>Array.from(document.querySelectorAll('[data-flow-pick][data-decision="family"]')).map(e=>e.getAttribute('data-pick-id')));
     if(familyIds.length<2) throw Error('pump family shortlist does not show two choices');
     for(const familyId of familyIds){

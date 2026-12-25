@@ -20231,7 +20231,7 @@ function updateGas3D() {
   var pumpLiveViewer3D = { scene: null, camera: null, renderer: null, controls: null,
     container: null, currentGroup: null, rotorGroup: null, archetypeKey: null,
     animationId: null, _lastFrameT: undefined, _reducedMotion: false,
-    flowGroup: null, flowCurve: null, flowPhase: 0, flowSpeedMul: 1, flowSimOn: true };
+    flowGroup: null, flowCurve: null, flowPhase: 0, flowSpeedMul: 1, flowSimOn: false };
   /* The camera-preset delegated click handler lives much earlier in this
      file, in a sibling scope that can't see this `var` — exposed on
      window so it can reach pumpLiveViewer3D.controls the same way it
@@ -20329,7 +20329,7 @@ function updateGas3D() {
        every other family instead of an orphaned, invisible material. */
     var CLEARCOAT_PAINTED = ['esc-oh2', 'diaphragm-mechanical', 'diaphragm-metering', 'mag-drive', 'vane-pump', 'peristaltic-hose'];
     var caseMat = new THREE.MeshPhysicalMaterial({ color: caseColor, metalness: 0.18, roughness: 0.42, clearcoat: CLEARCOAT_PAINTED.indexOf(familyId) >= 0 ? 0.38 : 0.16, clearcoatRoughness: 0.30, envMapIntensity: 0.5 });
-    var rotorMat = new THREE.MeshPhysicalMaterial({ color: 0x818cf8, metalness: 0.78, roughness: 0.22, clearcoat: 0.15, envMapIntensity: 0.7 });
+    var rotorMat = new THREE.MeshPhysicalMaterial({ color: 0x9daab2, metalness: 0.78, roughness: 0.27, clearcoat: 0.15, envMapIntensity: 0.7 });
     var shaftMat = new THREE.MeshPhysicalMaterial({ color: 0x8c98a5, metalness: 0.92, roughness: 0.20, envMapIntensity: 0.85 });
     var driverMat = new THREE.MeshPhysicalMaterial({ color: 0x8b96a1, metalness: 0.68, roughness: 0.33, envMapIntensity: 0.65 });
     var pipeMat = new THREE.MeshPhysicalMaterial({ color: 0x3d4a58, metalness: 0.74, roughness: 0.28, envMapIntensity: 0.7 });
@@ -20367,7 +20367,7 @@ function updateGas3D() {
       var boltR = r * 0.78, boltCount = 6, boltRad = 0.025 * portScale;
       for (var bi = 0; bi < boltCount; bi++) {
         var bAng = (bi / boltCount) * Math.PI * 2;
-        var bolt = new THREE.Mesh(new THREE.CylinderGeometry(boltRad, boltRad, 0.1 * portScale, 8), shaftMat);
+        var bolt = new THREE.Mesh(new THREE.CylinderGeometry(boltRad, boltRad, 0.1 * portScale, 6), shaftMat);
         bolt.position.set(Math.cos(bAng) * boltR, 0, Math.sin(bAng) * boltR);
         bolt.castShadow = true;
         fg.add(bolt);
@@ -20460,6 +20460,8 @@ function updateGas3D() {
        app — purely a visual flow cue, not a measured value. */
     function arrow(x, y, z, rx, ry, rz, color) {
       var ag = new THREE.Group();
+      ag.userData.flowMarker = true;
+      ag.visible = !!(typeof window !== 'undefined' && window.pumpLiveViewer3D && window.pumpLiveViewer3D.flowSimOn);
       var am = new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.3, metalness: 0.1, roughness: 0.4 });
       var shaftM = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 8), am);
       shaftM.position.y = 0.1;
@@ -20506,10 +20508,13 @@ function updateGas3D() {
       var body = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * scale, 0.32 * scale, 0.8 * scale, 20), driverMat);
       body.rotation.z = Math.PI / 2; body.castShadow = true; body.receiveShadow = true;
       mg.add(body);
-      for (var fi = 0; fi < 5; fi++) {
-        var fin = new THREE.Mesh(new THREE.TorusGeometry(0.335 * scale, 0.018 * scale, 6, 20), driverMat);
-        fin.rotation.y = Math.PI / 2;
-        fin.position.x = (-0.3 + fi * 0.15) * scale;
+      // Cast motor frames have longitudinal cooling ribs, not rings around
+      // the frame. Keep the ribs attached to the same scaled motor assembly.
+      for (var fi = 0; fi < 16; fi++) {
+        var theta = fi * Math.PI * 2 / 16;
+        var fin = new THREE.Mesh(new THREE.BoxGeometry(0.62 * scale, 0.035 * scale, 0.045 * scale), driverMat);
+        fin.position.set(0, Math.cos(theta) * 0.327 * scale, Math.sin(theta) * 0.327 * scale);
+        fin.rotation.x = theta;
         fin.castShadow = true;
         mg.add(fin);
       }
@@ -20533,8 +20538,8 @@ function updateGas3D() {
        an exposed rotating coupling. */
     function couplingGuard(x, y, z, rx, ry, rz, len, r) {
       len = len || 0.5; r = r || 0.22;
-      var cg = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12, 1, true),
-        new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.2, roughness: 0.6, wireframe: true }));
+      var cg = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 32, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0x929ca4, metalness: 0.62, roughness: 0.48, side: THREE.DoubleSide }));
       cg.position.set(x || 0, y || 0, z || 0);
       if (rx) cg.rotation.x = rx; if (ry) cg.rotation.y = ry; if (rz) cg.rotation.z = rz;
       cg.userData.partName = 'Coupling guard';
@@ -21108,11 +21113,10 @@ function updateGas3D() {
       suctionMark(-0.21, 0.095, 0, 0, 0, 0);
       dischargeMark(0.21, 0.095, 0, Math.PI, 0, 0);
     } else if (key === 'reciprocating-piston') {
-      /* Cutaway fluid cylinder: the reciprocating plunger and check-valve action
-         remain visible while retaining a steel casing silhouette. */
-      var pistonCylinderMat = caseMat.clone(); pistonCylinderMat.transparent = true; pistonCylinderMat.opacity = 0.42; pistonCylinderMat.depthWrite = false;
-      var pistonCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.3, 20), pistonCylinderMat);
-      pistonCylinder.userData.partName = 'Transparent fluid cylinder — piston stroke and check-valve flow path';
+      /* The fluid cylinder uses the shared casing material so the normal
+         view is solid and the cross-section control reveals the internals. */
+      var pistonCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.3, 32), caseMat);
+      pistonCylinder.userData.partName = 'Fluid cylinder';
       add(pistonCylinder, 0, 0.9, 0, 0, 0, Math.PI / 2);
       var pist = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.35, 16), rotorMat);
       pist.rotation.z = Math.PI / 2; pist.position.set(0.1, 0.9, 0); pist.castShadow = true;
@@ -21125,10 +21129,11 @@ function updateGas3D() {
       // Suction check valve (side) + discharge check valve (top)
       add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.5, 16), pipeMat), -0.85, 0.9, 0, 0, 0, Math.PI / 2);
       flange(-1.1, 0.9, 0, 0, 0, Math.PI / 2, 0.24, 'suction');
-      add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), valveMat), -0.85, 0.55, 0);
+      add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.25, 24), pipeMat), -0.85, 0.55, 0).userData.partName = 'Suction valve housing';
       add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.5, 16), pipeMat), 0, 1.5, 0);
-      add(new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), valveMat), 0, 1.85, 0);
+      add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.25, 24), pipeMat), 0, 1.85, 0).userData.partName = 'Discharge valve housing';
       flange(0, 2.1, 0, 0, 0, 0, 0.22, 'discharge');
+      basePlate(1.0, 4.7, 1.3);
       suctionMark(-1.35, 0.9, 0, 0, 0, -Math.PI / 2);
       dischargeMark(0, 2.4, 0, 0, 0, 0);
     } else if (key === 'diaphragm') {
@@ -21705,6 +21710,9 @@ function fitPumpLiveCameraToModel() {
     if (!ev.target || ev.target.id !== 'pump-3d-flowsim') return;
     pumpLiveViewer3D.flowSimOn = !!ev.target.checked;
     if (pumpLiveViewer3D.flowGroup) pumpLiveViewer3D.flowGroup.visible = pumpLiveViewer3D.flowSimOn;
+    if (pumpLiveViewer3D.currentGroup) pumpLiveViewer3D.currentGroup.traverse(function (o) {
+      if (o.userData && o.userData.flowMarker) o.visible = pumpLiveViewer3D.flowSimOn;
+    });
     if(pumpLiveViewer3D.pipeMaterial){
       pumpLiveViewer3D.pipeMaterial.transparent=false;
       pumpLiveViewer3D.pipeMaterial.opacity=1;
