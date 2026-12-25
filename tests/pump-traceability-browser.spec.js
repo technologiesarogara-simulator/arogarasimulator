@@ -44,6 +44,26 @@ const fs=require('fs');
     if(!near(r.motorSelKw,r.bhp*r.usedMarginFactor)) throw Error('motor output rating uses wrong power basis');
     if(!near(r.mhp,r.bhp/(r.motorEff/100))) throw Error('electrical input power is incorrect');
     console.log('PASS independently calculated vapour margin, flange NPSHa and motor power bases');
+    const infeasible=await page.evaluate(()=>{
+      const input=document.getElementById('pump-centreline-el'), old=input.value;
+      input.value='200'; runActualPumpCalculations();
+      const r=window.state.pump.results;
+      const output={pressure:r.pSucA, verdict:r.cavType, message:r.cavText, check:r.stdChecks.find(c=>c.key==='suction-absolute-pressure')};
+      input.value=old; input.dispatchEvent(new Event('input',{bubbles:true})); input.dispatchEvent(new Event('change',{bubbles:true})); runActualPumpCalculations(); return output;
+    });
+    if (!(infeasible.pressure<=0) || infeasible.verdict!=='fail' || !infeasible.check || infeasible.check.sev!=='fail') throw Error('Negative absolute suction pressure not failed: '+JSON.stringify(infeasible));
+    console.log('PASS negative absolute suction pressure explicitly fails: '+infeasible.pressure.toFixed(3)+' bar(a)');
+    const fallback=await page.evaluate(()=>{
+      const original=window.updatePump3DFromResults;
+      try {
+        window.updatePump3DFromResults=function(){throw new Error('simulated WebGL failure');};
+        runActualPumpCalculations();
+        const e=document.getElementById('pump-presentation-warning');
+        return {calculated:window.state.pump.calculated,head:window.state.pump.results.diffHeadCal, warning:e.textContent, hidden:e.hidden, chart:!!Chart.getChart(document.getElementById('chart-flow-head'))};
+      } finally { window.updatePump3DFromResults=original; runActualPumpCalculations(); }
+    });
+    if (!fallback.calculated || !Number.isFinite(fallback.head) || fallback.hidden || !fallback.warning.includes('simulated WebGL failure') || !fallback.chart) throw Error('Visualization failure did not preserve calculation and charts: '+JSON.stringify(fallback));
+    console.log('PASS 3D initialization failure leaves calculated head and system chart available with warning');
     const timing=await page.evaluate(()=>{let t=performance.now();runActualPumpCalculations();return performance.now()-t;});
     console.log('Pump recalculation time (headless browser): '+timing.toFixed(0)+' ms');
     const selected=await page.evaluate(()=>{
@@ -127,7 +147,7 @@ const fs=require('fs');
     if(invalidVendor.valid) throw Error('duplicate vendor flows accepted');
     console.log('PASS vendor head intersection and duplicate-flow rejection');
     const missing=await page.evaluate(()=>{document.getElementById('pump-fluid').value='custom'; document.getElementById('pump-vapor-pres').value=''; runActualPumpCalculations(); return window.state.pump.results;});
-    if(Number.isFinite(missing.pVapBarA) || Number.isFinite(missing.npsha) || missing.cavType !== 'warn') throw Error('missing vapour pressure was presented as safe or zero');
+    if(Number.isFinite(missing.pVapBarA) || Number.isFinite(missing.npsha) || (missing.cavType !== 'warn' && !(missing.pSucA <= 0 && missing.cavType === 'fail'))) throw Error('missing vapour pressure was presented as safe or zero: '+JSON.stringify({pv:missing.pVapBarA,npsha:missing.npsha,cavType:missing.cavType,pSucA:missing.pSucA}));
     console.log('PASS missing vapour pressure is not treated as zero or safe');
     const custom=await page.evaluate(()=>{const f=document.getElementById('pump-fluid');f.value='custom';f.dispatchEvent(new Event('change',{bubbles:true}));runActualPumpCalculations();return {density:document.getElementById('pump-density').value,viscosity:document.getElementById('pump-viscosity').value,calculated:window.state.pump.calculated,message:document.getElementById('pump-fluid-validation').textContent};});
     if(custom.density!==''||custom.viscosity!==''||custom.calculated||!custom.message.includes('positive'))throw Error('custom fluid accepted inherited or missing properties: '+JSON.stringify(custom));

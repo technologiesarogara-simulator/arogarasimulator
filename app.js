@@ -4303,7 +4303,13 @@ function runActualPumpCalculations(isApplyAction) {
     else                        npshRatioStatus = "GOOD - Safe margin";
 
     let cavText, cavType;
-    if (!isFinite(npsha)) {
+    if (pSucA <= 0) {
+      cavText = "INFEASIBLE - SUCTION ABSOLUTE PRESSURE IS NOT POSITIVE";
+      cavType = "fail";
+    } else if (isFinite(pVapBarA) && pSucA <= pVapBarA) {
+      cavText = "INFEASIBLE LIQUID BASIS - SUCTION STATIC PRESSURE AT OR BELOW VAPOUR PRESSURE";
+      cavType = "fail";
+    } else if (!isFinite(npsha)) {
       cavText = "DATA REQUIRED - VAPOUR PRESSURE / SUCTION BASIS";
       cavType = "warn";
     } else if (!isFinite(npshr) || npshr <= 0) {
@@ -4537,6 +4543,12 @@ function runActualPumpCalculations(isApplyAction) {
 
     const containmentAdvice = pumpContainmentAdvice(fluidVal, tankMode);
     const stdChecks = [
+      { key: 'suction-absolute-pressure', clause: 'Physical feasibility',
+        label: 'Positive absolute suction pressure', ok: !suctionNonPhysical,
+        sev: suctionNonPhysical ? 'fail' : 'ok',
+        detail: suctionNonPhysical
+          ? 'Calculated suction static pressure is zero or negative absolute. This is a diagnostic result, not a physically achievable liquid operating condition.'
+          : 'Calculated suction static pressure is positive absolute; check vapour pressure and suction conditions separately.' },
       ...(containmentAdvice ? [{ key: 'containment', clause: 'Process containment feasibility',
         label: 'Hazardous-fluid vessel arrangement', ok: !containmentAdvice.open,
         sev: containmentAdvice.open ? 'fail' : (containmentAdvice.level === 'critical' ? 'review' : 'ok'),
@@ -5251,6 +5263,9 @@ function runActualPumpCalculations(isApplyAction) {
       } else if (cavType === "warn") {
         statusBanner.classList.add("banner-amber");
         if (bannerMsg) bannerMsg.textContent = "WARNING - NPSH MARGIN BELOW LIMIT. Margin: " + fmtMarginV.value + " " + fmtMarginV.symbol;
+      } else if (suctionNonPhysical || (isFinite(pVapBarA) && pSucA <= pVapBarA)) {
+        statusBanner.classList.add("banner-red");
+        if (bannerMsg) bannerMsg.textContent = cavText + ". Diagnostic calculation only; review suction conditions.";
       } else {
         statusBanner.classList.add("banner-red");
         /* NPSHr printed in the same unit as the symbol beside it. It used to
@@ -5418,11 +5433,23 @@ function runActualPumpCalculations(isApplyAction) {
     // The efficiency solver can run several passes. Retain only the last
     // pass's presentation work; intermediate scenes and charts are discarded.
     var renderPumpPresentation = function () {
-      if (typeof updatePump3DFromResults === 'function') updatePump3DFromResults();
-      if (typeof drawPumpChart === 'function') drawPumpChart(designVolFlow, diffHeadCal, Hstat);
-      if (typeof drawPumpCharacteristicCurve === 'function') drawPumpCharacteristicCurve(designVolFlow, diffHeadCal, Hstat);
-      if (typeof drawPumpCavitationCharts === 'function') drawPumpCavitationCharts(window.state.pump.inputs, window.state.pump.results);
-      updatePumpCharts();
+      var warnings = [];
+      function presentPart(name, fn) {
+        try { fn(); } catch (err) {
+          warnings.push(name + ': ' + (err && err.message ? err.message : 'unavailable'));
+          console.warn('Pump ' + name + ' unavailable:', err);
+        }
+      }
+      if (typeof updatePump3DFromResults === 'function') presentPart('3D visualization', function () { updatePump3DFromResults(); });
+      if (typeof drawPumpChart === 'function') presentPart('flow chart', function () { drawPumpChart(designVolFlow, diffHeadCal, Hstat); });
+      if (typeof drawPumpCharacteristicCurve === 'function') presentPart('characteristic curve', function () { drawPumpCharacteristicCurve(designVolFlow, diffHeadCal, Hstat); });
+      if (typeof drawPumpCavitationCharts === 'function') presentPart('NPSH charts', function () { drawPumpCavitationCharts(window.state.pump.inputs, window.state.pump.results); });
+      presentPart('pump charts', function () { updatePumpCharts(); });
+      var warningEl = document.getElementById('pump-presentation-warning');
+      if (warningEl) {
+        warningEl.textContent = warnings.length ? 'Visualization warning: ' + warnings.join('; ') + '. Numerical results remain available.' : '';
+        warningEl.hidden = !warnings.length;
+      }
     };
     if (window.__pumpConverging) window.__pumpPendingPresentation = renderPumpPresentation;
     else renderPumpPresentation();
@@ -5596,7 +5623,7 @@ function runActualPumpCalculations(isApplyAction) {
 
       // Check 7: Cavitation
       if (pumpCorrections.cavitationApplied) {
-        suggestionsHtml += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;margin-bottom:6px;border:1px solid var(--color-green);background:rgba(0,184,117,0.05);border-radius:var(--radius-sm);"><div style="color:var(--color-green);font-weight:500;">&#10003; CORRECTED: Cavitation risk resolved.</div><span style="font-size:9px;font-weight:600;padding:2px 6px;background:var(--color-green);color:var(--color-black);border-radius:var(--radius-xs);">&#10003; CORRECTED</span></div>';
+        suggestionsHtml += '<div style="padding:6px 8px;margin-bottom:6px;border:1px solid var(--color-green);">Suction loss adjusted. Recheck NPSH margin, fluid conditions and vendor requirements; cavitation is not ruled out.</div>';
       } else if (npsha < npshr) {
         activeViolationsCount++;
         suggestionsHtml += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;margin-bottom:6px;border:1px solid var(--color-red);background:rgba(239,68,68,0.05);border-radius:var(--radius-sm);"><div style="color:var(--text-main);flex:1;padding-right:var(--space-sm);">&#9888; CAVITATION RISK. NPSHa (' + npsha.toFixed(4) + ' m) &lt; NPSHr (' + npshr.toFixed(2) + ' m).</div><button type="button" class="apply-pump-correction btn" data-correction-type="cavitation" style="font-size:9px;padding:3px 8px;font-family:var(--font-mono);font-weight:bold;border:1px solid var(--color-red);color:var(--color-red);background:transparent;cursor:pointer;">APPLY &#9889;</button></div>';
@@ -20004,7 +20031,7 @@ function updateGas3D() {
     BOX([{ t: 'NPSHa: ' + Lm(npsha, 2) + ' | NPSHr: ' + Lm(npshr, 2), size: 8, fill: '#475569' },
          { t: 'ΔH: ' + Lm(diffHead, 2) + ' | ΔP: ' + Pb(pumpDp, 3), bold: true, size: 8, fill: '#4338ca' },
          { t: 'Dest. P: ' + Pg(destP, 2) + window.pressureBasisMark('(g)'), size: 7, fill: '#475569' },
-         { t: cavOK ? '✓ SAFE' : '⚠ CAVITATION RISK', bold: true, size: 7.5, fill: cavOK ? '#16a34a' : '#dc2626' }],
+         { t: cavOK ? 'NPSH MARGIN MET — VERIFY' : '⚠ REVIEW SUCTION / NPSH', bold: true, size: 7.5, fill: cavOK ? '#16a34a' : '#dc2626' }],
         400, Math.max(8, vesselTopY - 92),
         { fill: cavOK ? '#dcfce7' : '#fef2f2', stroke: cavOK ? '#16a34a' : '#dc2626', strokeWidth: 1.5, rx: 6,
           alt: [{ x: 400, y: 8 }, { x: 250, y: 8 }, { x: 560, y: 8 }] });
@@ -20041,7 +20068,7 @@ function updateGas3D() {
       alt: [{ x: 12, y: gradeY + 26 }, { x: 240, y: gradeY + 26 }, { x: 12, y: 8 }] });
 
     // verdict
-    T(cavOK ? '✓ SAFE — NO CAVITATION' : '⚠ CAVITATION RISK', 470, gradeY + 44,
+    T(cavOK ? 'NPSH MARGIN MET — VERIFY' : '⚠ REVIEW SUCTION / NPSH', 470, gradeY + 44,
       { size: 10, bold: true, anchor: 'middle', fill: cavOK ? '#16a34a' : '#dc2626',
         alt: [{ x: 470, y: gradeY + 66, anchor: 'middle' }, { x: 470, y: gradeY + 88, anchor: 'middle' }] });
 
