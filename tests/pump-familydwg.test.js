@@ -8,6 +8,12 @@
 'use strict';
 const assert = require('assert');
 const path = require('path');
+const fs = require('fs');
+function saveAudit(name, svg) {
+  if (!process.env.PUMP_DRAWING_AUDIT_DIR) return;
+  fs.mkdirSync(process.env.PUMP_DRAWING_AUDIT_DIR, {recursive:true});
+  fs.writeFileSync(path.join(process.env.PUMP_DRAWING_AUDIT_DIR, name + '.svg'), svg);
+}
 
 global.window = global;
 global.document = {
@@ -54,7 +60,9 @@ test('pump-screw: registered, null before calculation, real SVG after', () => {
     abrasives: false, shearSensitive: false,
   });
   const svg = window.ARODWG.svgFor('pump-screw');
+  saveAudit('screw',svg);
   assert.ok(svg && svg.indexOf('<svg') !== -1);
+  assert.ok(/viewBox="0 0 900 560" width="900" height="560"/.test(svg), 'drawing must preserve its intrinsic aspect ratio');
   assert.ok(svg.indexOf('ROTOR OD') !== -1);
 });
 
@@ -73,6 +81,7 @@ test('pump-gearlobe: registered, real SVG for each of the three pump types', () 
       hazard: 'benign', abrasives: false, dryRunRequired: false, viscosityCst: 50,
     });
     const svg = window.ARODWG.svgFor('pump-gearlobe');
+    saveAudit(typeId,svg);
     assert.ok(svg && svg.indexOf('<svg') !== -1, typeId + ' should draw');
     assert.ok(svg.indexOf('FACE WIDTH') !== -1, typeId);
   });
@@ -87,6 +96,7 @@ test('pump-hose: registered, null before calculation, real SVG after', () => {
     abrasives: false, pulsationSensitive: true, Q_m3h: 5,
   });
   const svg = window.ARODWG.svgFor('pump-hose');
+  saveAudit('hose',svg);
   assert.ok(svg && svg.indexOf('<svg') !== -1);
   assert.ok(svg.indexOf('HOSE (WETTED PART)') !== -1);
 });
@@ -100,6 +110,7 @@ test('pump-recip: registered, null before calculation, real SVG after for both s
       L_m: 5, V_ms: 1, npsha_m: 8, npshr_m: 3, operatingPressureBarG: 100, allowablePulsationPct: 5,
     });
     const svg = window.ARODWG.svgFor('pump-recip');
+    saveAudit(typeId,svg);
     assert.ok(svg && svg.indexOf('<svg') !== -1, typeId);
     assert.ok(svg.indexOf('STROKE') !== -1, typeId);
   });

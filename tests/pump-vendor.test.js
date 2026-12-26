@@ -44,6 +44,10 @@ test('buildVendorCurve: fewer than two valid points is invalid, not a fabricated
   assert.strictEqual(VEN.buildVendorCurve([{ q: 50, h: 40 }], 50).valid, false);
   assert.strictEqual(VEN.buildVendorCurve([{ q: NaN, h: 40 }, { q: 10, h: NaN }], 50).valid, false, 'invalid rows must be filtered, not coerced');
 });
+test('buildVendorCurve rejects a malformed row even when other rows are valid', () => {
+  const v=VEN.buildVendorCurve([{q:0,h:60},{q:50,h:NaN},{q:100,h:20}],NaN);
+  assert.strictEqual(v.valid,false);assert.match(v.reason,/Every vendor row/);
+});
 
 test('buildVendorCurve: sorts unsorted input and reports the correct Qmin/Qmax', () => {
   const v = VEN.buildVendorCurve([{ q: 100, h: 30 }, { q: 0, h: 60 }, { q: 50, h: 50 }], 50);
