@@ -160,6 +160,13 @@ const fs=require('fs');
     const invalidVendor=await page.evaluate(()=>{document.getElementById('pump-vendor-qh').value='1, 20\n1, 10';runActualPumpCalculations();return window.state.pump.results.vendorAssessment;});
     if(invalidVendor.valid) throw Error('duplicate vendor flows accepted');
     console.log('PASS vendor head intersection and duplicate-flow rejection');
+    for(const [id,value] of [['pump-eff-override','0'],['pump-eff-override','-1'],['pump-eff-override','101'],['motor-eff-override','0'],['motor-eff-override','-1'],['motor-eff-override','101']]){
+      const invalid=await page.evaluate(({id,value})=>{const e=document.getElementById(id),old=e.value;e.value=value;runActualPumpCalculations();const out={calculated:window.state.pump.calculated,hasResults:window.state.pump.results!==null,entered:e.value,message:document.getElementById('pump-eff-validation').textContent};e.value=old;runActualPumpCalculations();return out;},{id,value});
+      if(invalid.calculated||invalid.hasResults||!invalid.message.includes('efficiencies'))throw Error('Invalid '+id+'='+value+' did not clear results: '+JSON.stringify(invalid));
+    }
+    const validEfficiency=await page.evaluate(()=>{document.getElementById('pump-eff-override').value='75';document.getElementById('motor-eff-override').value='90';runActualPumpCalculations();return {ok:window.state.pump.calculated,p:window.state.pump.results.pumpEff,m:window.state.pump.results.motorEff};});
+    if(!validEfficiency.ok||validEfficiency.p!==75||validEfficiency.m!==90)throw Error('Valid efficiency overrides not applied: '+JSON.stringify(validEfficiency));
+    console.log('PASS invalid pump and motor efficiency overrides clear stale results; valid overrides calculate');
     const missing=await page.evaluate(()=>{document.getElementById('pump-fluid').value='custom'; document.getElementById('pump-vapor-pres').value=''; runActualPumpCalculations(); return window.state.pump.results;});
     if(Number.isFinite(missing.pVapBarA) || Number.isFinite(missing.npsha) || (missing.cavType !== 'warn' && !(missing.pSucA <= 0 && missing.cavType === 'fail'))) throw Error('missing vapour pressure was presented as safe or zero: '+JSON.stringify({pv:missing.pVapBarA,npsha:missing.npsha,cavType:missing.cavType,pSucA:missing.pSucA}));
     console.log('PASS missing vapour pressure is not treated as zero or safe');

@@ -3794,6 +3794,25 @@ function applyAllPumpSuggestions() {
 function runActualPumpCalculations(isApplyAction) {
   if (!isApplyAction) resetPumpCorrections();
 
+  // Reject explicit invalid overrides before any piping or fluid calculation
+  // can return early, so the previous valid result cannot remain current.
+  const invalidEffOverride = ['pump-eff-override', 'motor-eff-override'].some(function(id) {
+    var el = document.getElementById(id), raw = el ? el.value.trim() : '';
+    if (!raw) return false;
+    var n = Number(raw);
+    return !Number.isFinite(n) || n <= 0 || n > 100;
+  });
+  if (invalidEffOverride) {
+    var effMessage = 'Pump and motor efficiencies must be greater than 0% and at most 100%. Correct the entered efficiency before calculating.';
+    var effError = document.getElementById('pump-eff-validation');
+    if (effError) { effError.textContent = effMessage; effError.style.display = 'block'; }
+    if (window.state && window.state.pump) { window.state.pump.calculated = false; window.state.pump.results = null; }
+    var effOut = document.getElementById('pump-output-section');
+    if (effOut) effOut.style.display = 'none';
+    if (window.AROSTATE && window.AROSTATE.error) window.AROSTATE.error('pump', effMessage);
+    return;
+  }
+
   // FLUID PROPERTY LOOKUP TABLE
   const FLUID_DB = {
     water:          { density: 1000, viscosity: 1.0 },
@@ -4178,7 +4197,8 @@ function runActualPumpCalculations(isApplyAction) {
 
   // EFFICIENCY LOOKUP
   let pumpEff = 77.5;
-  const peffOverride = parseFloat(document.getElementById("pump-eff-override")?.value);
+  const peffElement = document.getElementById("pump-eff-override");
+  const peffOverride = parseFloat(peffElement?.value);
   if (!isNaN(peffOverride) && peffOverride > 0) {
     pumpEff = peffOverride;
   } else {
@@ -4196,7 +4216,8 @@ function runActualPumpCalculations(isApplyAction) {
   if (apd) apd.textContent = pumpEff.toFixed(1);
 
   let motorEff = 93.0;
-  const meffOverride = parseFloat(document.getElementById("motor-eff-override")?.value);
+  const meffElement = document.getElementById("motor-eff-override");
+  const meffOverride = parseFloat(meffElement?.value);
   if (!isNaN(meffOverride) && meffOverride > 0) {
     motorEff = meffOverride;
   } else {
@@ -4210,6 +4231,33 @@ function runActualPumpCalculations(isApplyAction) {
       }
     }
   }
+  // An explicitly entered override is never silently replaced by a default.
+  // Efficiencies are fractions of input power and must be greater than zero
+  // and no greater than 100%; otherwise all power results are invalid.
+  const badPumpOverride = peffElement && peffElement.value.trim() !== '' && !(Number.isFinite(peffOverride) && peffOverride > 0 && peffOverride <= 100);
+  const badMotorOverride = meffElement && meffElement.value.trim() !== '' && !(Number.isFinite(meffOverride) && meffOverride > 0 && meffOverride <= 100);
+  function invalidSelectedEfficiencyRange(name, minClass, maxClass, override) {
+    if (Number.isFinite(override) && override > 0 && override <= 100) return false;
+    const radio = document.querySelector('input[name="' + name + '"]:checked');
+    const row = radio && radio.closest('.eff-row');
+    if (!row) return false;
+    const lo = parseFloat(row.querySelector(minClass)?.value), hi = parseFloat(row.querySelector(maxClass)?.value);
+    return !(Number.isFinite(lo) && Number.isFinite(hi) && lo > 0 && hi <= 100 && lo <= hi);
+  }
+  const badEfficiency = badPumpOverride || badMotorOverride || invalidSelectedEfficiencyRange('peff-radio', '.p-min', '.p-max', peffOverride)
+    || invalidSelectedEfficiencyRange('meff-radio', '.m-min', '.m-max', meffOverride)
+    || !(pumpEff > 0 && pumpEff <= 100 && motorEff > 0 && motorEff <= 100);
+  const effValidation = document.getElementById('pump-eff-validation');
+  if (badEfficiency) {
+    const message = 'Pump and motor efficiencies must be greater than 0% and at most 100%. Correct the entered efficiency before calculating.';
+    if (effValidation) { effValidation.textContent = message; effValidation.style.display = 'block'; }
+    if (window.state && window.state.pump) { window.state.pump.calculated = false; window.state.pump.results = null; }
+    var invalidEffOutput = document.getElementById('pump-output-section');
+    if (invalidEffOutput) invalidEffOutput.style.display = 'none';
+    if (window.AROSTATE && window.AROSTATE.error) window.AROSTATE.error('pump', message);
+    return;
+  }
+  if (effValidation) effValidation.style.display = 'none';
   const amd = document.getElementById("active-motor-eff-disp");
   if (amd) amd.textContent = motorEff.toFixed(1);
 

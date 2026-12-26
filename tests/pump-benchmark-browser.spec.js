@@ -59,6 +59,12 @@ const path=require('path');
       console.log(`${ok?'PASS':'FAIL'} ${c.name}: NPSHa expected ${expected.toFixed(4)} m, actual ${Number(out.r.npsha).toFixed(4)} m, absolute deviation ${err.toFixed(4)} m`);
       if(!ok)failed=true;
     }
+    for(const [id,value] of [['pump-eff-override','0'],['pump-eff-override','-1'],['pump-eff-override','101'],['motor-eff-override','0'],['motor-eff-override','-1'],['motor-eff-override','101']]){
+      const state=await page.evaluate(({id,value})=>{const e=document.getElementById(id),old=e.value;e.value=value;runActualPumpCalculations();const out={entered:e.value,calculated:window.state.pump.calculated,hasResults:window.state.pump.results!==null,message:document.getElementById('pump-eff-validation').textContent};e.value=old;runActualPumpCalculations();return out;},{id,value});
+      const ok=!state.calculated&&!state.hasResults;console.log(`${ok?'PASS':'FAIL'} invalid ${id}=${value}: ${JSON.stringify(state)}`);if(!ok)failed=true;
+    }
+    const low=await page.evaluate(()=>{document.getElementById('pump-eff-override').value='0.5';runActualPumpCalculations();return {calculated:window.state.pump.calculated,eff:window.state.pump.results && window.state.pump.results.pumpEff};});
+    if(!low.calculated || low.eff!==0.5){console.log('FAIL physically valid low efficiency '+JSON.stringify(low));failed=true;}else console.log('PASS positive efficiency below 1% is not treated as invalid');
     if(failed)throw Error('Pump benchmark mismatch; input basis: '+JSON.stringify({pv:a.i.pVapBarA,source:a.i.vpSource,sucDp:a.i.sucDp,vessel:a.i.vesselPressA,npshr:a.i.npshr}));
   } finally {if(browser)await browser.close();server.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
