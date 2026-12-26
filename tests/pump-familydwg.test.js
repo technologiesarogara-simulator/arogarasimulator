@@ -30,6 +30,8 @@ require(path.join(__dirname, '..', 'lib', 'aro-pumpscrew.js'));
 require(path.join(__dirname, '..', 'lib', 'aro-pumpgearlobe.js'));
 require(path.join(__dirname, '..', 'lib', 'aro-pumphose.js'));
 require(path.join(__dirname, '..', 'lib', 'aro-pumprecip.js'));
+require(path.join(__dirname, '..', 'lib', 'aro-pumpimpeller.js'));
+require(path.join(__dirname, '..', 'lib', 'aro-pumpcasing.js'));
 require(path.join(__dirname, '..', 'lib', 'aro-pumpfamilydwg.js'));
 
 let pass = 0, fail = 0;
@@ -123,6 +125,19 @@ test('all four new drawings carry the NOT FOR FABRICATION stamp (shared sheet(),
   };
   const svg = window.ARODWG.svgFor('pump-screw');
   assert.ok(/NOT FOR FABRICATION/.test(svg));
+});
+
+test('centrifugal impeller and casing schematic sheets render from one screening case', () => {
+  setBaseCalc();
+  const euler={applicable:true,shapeFamily:'radial',Ns:1200,D2_m:0.192,beta2Deg:25,U2_ms:29.12,Cm2_ms:4};
+  window.pumpAdvancedState={euler, classify:global.AROPUMPIMPELLER.classify(1200),
+    casing:global.AROPUMPCASING.screenCasing({Q_m3h:20,H_m:47.5,shapeFamily:'radial',U2_ms:29.12,D2_m:0.192})};
+  for(const id of ['pump-impeller','pump-casing']) {
+    const svg=window.ARODWG.svgFor(id);
+    assert.ok(svg && svg.includes('<svg') && svg.includes('NOT FOR FABRICATION'),id);
+    assert.ok(!/\bNaN\b|\bundefined\b/.test(svg),id+' must not render invalid dimensions');
+    saveAudit(id,svg);
+  }
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed\n');

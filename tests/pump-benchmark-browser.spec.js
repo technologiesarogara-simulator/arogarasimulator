@@ -37,6 +37,18 @@ const path=require('path');
     let failed=false;
     for(const [name,actual,expected] of cases){const pct=100*Math.abs(actual-expected)/Math.max(Math.abs(expected),1e-12);const ok=Number.isFinite(actual)&&pct<0.06;console.log(`${ok?'PASS':'FAIL'} ${name}: expected ${expected.toFixed(6)}, actual ${Number(actual).toFixed(6)}, deviation ${pct.toFixed(5)}%`);if(!ok)failed=true;}
     if(a.i.motorSf!==0){console.log('FAIL zero motor margin: '+a.i.motorSf);failed=true;}else console.log('PASS zero motor margin preserved (separate driver sizing minimum may still govern)');
+    for(const c of [{name:'6 barg destination',dest:6,atm:1.01325,disLoss:0.27704},{name:'low atmospheric pressure',dest:0,atm:0.8,disLoss:0.27704},{name:'zero discharge loss',dest:0,atm:1.01325,disLoss:0}]){
+      const out=await page.evaluate(c=>{
+        for(const [id,v] of Object.entries({'pump-dest-a':c.dest,'pump-atm-pressure':c.atm,'dis-dp-user':c.disLoss})) {const el=document.getElementById(id);el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}
+        runActualPumpCalculations();return {r:window.state.pump.results,i:window.state.pump.inputs};
+      },c);
+      const expectedHead=22-2+(c.dest+sp+c.disLoss)*1e5/(rho*9.80665);
+      const expectedNpsh=(c.atm-pv-sp)*1e5/(rho*9.80665)+2;
+      const headErr=Math.abs(out.r.diffHeadCal-expectedHead),npshErr=Math.abs(out.r.npsha-expectedNpsh);
+      const ok=headErr<Math.max(.005,Math.abs(expectedHead)*.0006)&&npshErr<Math.max(.005,Math.abs(expectedNpsh)*.0006);
+      console.log(`${ok?'PASS':'FAIL'} ${c.name}: head expected ${expectedHead.toFixed(4)} m, actual ${Number(out.r.diffHeadCal).toFixed(4)} m; NPSHa expected ${expectedNpsh.toFixed(4)} m, actual ${Number(out.r.npsha).toFixed(4)} m`);if(!ok)failed=true;
+    }
+    await page.evaluate(()=>{for(const [id,v] of Object.entries({'pump-dest-a':0,'pump-atm-pressure':1.01325,'dis-dp-user':0.27704})){const el=document.getElementById(id);el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}runActualPumpCalculations();});
     const scenarios=[
       {name:'open flooded',mode:'open_flooded',level:2,pg:0,loss:0.03242},
       {name:'open suction lift',mode:'open_lift',level:-2,pg:0,loss:0.03242},

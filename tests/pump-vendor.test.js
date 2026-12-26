@@ -108,5 +108,22 @@ test('intersection exactly on a vendor endpoint is reported without a stability 
   assert.strictEqual(r.intersections.length,1);close(r.intersections[0].Q,10,1e-8);
   assert.strictEqual(r.intersections[0].stability,'indeterminate');
 });
+test('a shared breakpoint intersection is reported once', () => {
+  const v=VEN.buildVendorCurve([{q:0,h:60},{q:20,h:40},{q:40,h:20}],NaN);
+  const r=VEN.findIntersections(v,CURVE.systemCurve(40,1,40));
+  assert.strictEqual(r.intersections.length,1);close(r.intersections[0].Q,20,1e-8);
+  assert.strictEqual(r.intersections[0].stability,'stable');
+});
+test('a tangent intersection is indeterminate rather than a stable duty', () => {
+  const v=VEN.buildVendorCurve([{q:0.5,h:0},{q:1.5,h:2}],NaN);
+  const r=VEN.findIntersections(v,CURVE.systemCurve(0,1,1));
+  assert.strictEqual(r.intersections.length,1);close(r.intersections[0].Q,1,1e-8);
+  assert.strictEqual(r.intersections[0].stability,'indeterminate');
+});
+test('no intersection inside the vendor range is not extrapolated', () => {
+  const v=VEN.buildVendorCurve([{q:10,h:10},{q:20,h:5}],NaN);
+  const r=VEN.findIntersections(v,CURVE.systemCurve(40,1,40));
+  assert.strictEqual(r.valid,true);assert.deepStrictEqual(r.intersections,[]);
+});
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail > 0 ? 1 : 0);
