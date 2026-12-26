@@ -37,6 +37,28 @@ const path=require('path');
     let failed=false;
     for(const [name,actual,expected] of cases){const pct=100*Math.abs(actual-expected)/Math.max(Math.abs(expected),1e-12);const ok=Number.isFinite(actual)&&pct<0.06;console.log(`${ok?'PASS':'FAIL'} ${name}: expected ${expected.toFixed(6)}, actual ${Number(actual).toFixed(6)}, deviation ${pct.toFixed(5)}%`);if(!ok)failed=true;}
     if(a.i.motorSf!==0){console.log('FAIL zero motor margin: '+a.i.motorSf);failed=true;}else console.log('PASS zero motor margin preserved (separate driver sizing minimum may still govern)');
+    const scenarios=[
+      {name:'open flooded',mode:'open_flooded',level:2,pg:0,loss:0.03242},
+      {name:'open suction lift',mode:'open_lift',level:-2,pg:0,loss:0.03242},
+      {name:'closed pressurised',mode:'closed_tank',level:2,pg:2,loss:0.03242},
+      {name:'closed vacuum',mode:'closed_tank',level:2,pg:-0.5,loss:0.03242},
+      {name:'zero suction loss and elevation',mode:'open_flooded',level:0,pg:0,loss:0},
+      {name:'infeasible deep lift',mode:'open_lift',level:-20,pg:0,loss:0.03242}
+    ];
+    for(const c of scenarios){
+      const out=await page.evaluate(c=>{
+        function set(id,v){const e=document.getElementById(id);e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}
+        set('pump-suc-source-type',c.mode);set('pump-vessel-el',c.level);set('pump-vessel-press-g',c.pg);set('suc-dp-user',c.loss);
+        document.querySelector('input[name="suc-dp-radio"][value="user"]').checked=true;
+        runActualPumpCalculations();return {r:window.state.pump.results,i:window.state.pump.inputs};
+      },c);
+      const expected=(patm+c.pg-pv-c.loss)*1e5/(rho*9.80665)+c.level;
+      // Same 0.06% gravity/rounding allowance as the primary benchmark,
+      // with a 0.005 m absolute floor for near-zero expected head.
+      const err=Math.abs(out.r.npsha-expected), tolerance=Math.max(0.005,Math.abs(expected)*0.0006), ok=Number.isFinite(out.r.npsha)&&err<tolerance && (c.name!=='infeasible deep lift'||out.r.cavType==='fail');
+      console.log(`${ok?'PASS':'FAIL'} ${c.name}: NPSHa expected ${expected.toFixed(4)} m, actual ${Number(out.r.npsha).toFixed(4)} m, absolute deviation ${err.toFixed(4)} m`);
+      if(!ok)failed=true;
+    }
     if(failed)throw Error('Pump benchmark mismatch; input basis: '+JSON.stringify({pv:a.i.pVapBarA,source:a.i.vpSource,sucDp:a.i.sucDp,vessel:a.i.vesselPressA,npshr:a.i.npshr}));
   } finally {if(browser)await browser.close();server.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -4560,10 +4560,10 @@ function runActualPumpCalculations(isApplyAction) {
               + 'operating points. Raise the source, lower the pump, or pressurise the vessel.'))
           : ('The source sits ' + fromSIDisplay('length-m', Hs, 2) + ' above the pump centreline, so the '
             + 'suction is flooded and no lift limit applies.') },
-      { key: 'npsh', clause: 'API 610 / ISO 13709 cl. 6.1.6', label: 'NPSH margin', ok: npshCodeOk,
+      { key: 'npsh', clause: 'Preliminary software criterion', label: 'NPSH margin', ok: npshCodeOk,
         sev: (npsha < npshr) ? 'fail' : (npshCodeOk ? 'ok' : 'review'),
         detail: 'NPSHa ' + fromSIDisplay('length-m', npsha, 2) + ' exceeds NPSHr by ' + fromSIDisplay('length-m', npshMargin, 2)
-              + '; the code asks for the greater of ' + fromSIDisplay('length-m', 1, 2) + ' and 10 % of NPSHr, i.e. ' + fromSIDisplay('length-m', npshReq, 2) + '.' },
+              + '; the preliminary software threshold is the greater of ' + fromSIDisplay('length-m', 1, 2) + ' and 10 % of NPSHr, i.e. ' + fromSIDisplay('length-m', npshReq, 2) + '. Verify project and vendor criteria.' },
       { key: 'nss', clause: 'API 610 cl. 6.1.7', label: 'Suction specific speed', ok: NssV.ok,
         detail: 'Nss = ' + (isFinite(Nss) ? Math.round(Nss).toLocaleString() : '—') + ' (US units'
               + (doubleSuction ? ', per eye, double suction' : '') + '). ' + NssV.text },
@@ -4584,7 +4584,7 @@ function runActualPumpCalculations(isApplyAction) {
         detail: 'Rated pump power ' + fromSIDisplay('power', bhp, 2) + ' → as tabulated. '
               + (sfFactor > apiMargin.factor
                   ? 'Your ' + motorSf.toFixed(0) + ' % service factor is the larger and has been used.'
-                  : 'The code margin governs.') },
+                  : 'The software screening margin governs; verify the project driver requirement.') },
       { key: 'rated', clause: 'API 610 cl. 6.1.2', label: 'Rated point above normal flow', ok: margin >= 0,
         detail: 'Rated flow is ' + fromSIDisplay('vol-flow', designVolFlow, 1) + ', ' + margin.toFixed(0)
               + ' % above the normal ' + fromSIDisplay('vol-flow', volFlowM3hr, 1) + '.' },
@@ -4597,7 +4597,7 @@ function runActualPumpCalculations(isApplyAction) {
         ok: !pumpCurve || (pumpCurve.ratedPctBep >= 80 && pumpCurve.ratedPctBep <= 110),
         detail: pumpCurve
           ? 'Rated flow is set at ' + pumpCurve.ratedPctBep.toFixed(0) + ' % of best-efficiency flow ('
-            + fromSIDisplay('vol-flow', pumpCurve.Qbep, 1) + '). The code asks for 80–110 %.'
+            + fromSIDisplay('vol-flow', pumpCurve.Qbep, 1) + '). The software screening band is 80–110 %; confirm vendor limits.'
             + (pumpCurve.ratedPctBep > 110 ? ' Above 110 % the pump runs to the right of BEP where NPSHr climbs and the curve flattens.'
               : pumpCurve.ratedPctBep < 80 ? ' Below 80 % the pump runs left of BEP, towards recirculation and higher vibration.' : '')
           : 'Curve prediction is off.' },
@@ -4605,7 +4605,7 @@ function runActualPumpCalculations(isApplyAction) {
         ok: !!(pumpCurve && porRegion && porRegion.ok),
         detail: pumpCurve
           ? 'Predicted shut-off head is ' + ((pumpCurve.shutoff - 1) * 100).toFixed(0)
-            + ' % above the rated head, and the curve falls continuously to it — the code asks for a continuous rise to shut-off, normally 5–20 %.'
+            + ' % above the rated head in the preliminary model; confirm the shape with vendor data.'
             + (opPoint ? ' The duty sits at ' + opPoint.pctBep.toFixed(0) + ' % of BEP: ' + porRegion.name + '.' : '')
             + ' Screening model — a vendor curve replaces it.'
           : 'Curve prediction is off; no curve to check. Tick PREDICT THE PUMP CURVE in section 08, or supply a vendor curve.' },
@@ -4845,7 +4845,7 @@ function runActualPumpCalculations(isApplyAction) {
     if (window.AROENG) {
       try {
         var engChecks = [{
-          key: 'cav', label: 'Cavitation margin', clause: 'API 610 / ISO 13709 cl. 6.1.6',
+          key: 'cav', label: 'Cavitation margin', clause: 'Preliminary software criterion',
           status: cavType === 'ok' ? 'pass' : (cavType === 'warn' ? 'warn' : 'fail'),
           detail: cavText
         }];
@@ -4855,9 +4855,10 @@ function runActualPumpCalculations(isApplyAction) {
              the design-status dashboard could not tell a pump that will not
              prime from a nozzle ratio worth a look. Severity carries through. */
           var sv = c.sev || (c.ok ? 'ok' : 'review');
-          engChecks.push({ key: c.key, label: c.label, clause: c.clause, cite: c.cite,
-                           detail: c.detail,
-                           status: sv === 'ok' ? 'pass' : (sv === 'fail' ? 'fail' : 'warn') });
+          var unverifiedStandard = /API|ISO|ANSI|ASME|IEC/i.test(c.clause || '');
+          engChecks.push({ key: c.key, label: c.label, clause: unverifiedStandard ? 'Preliminary screen; standard applicability not verified' : c.clause, cite: unverifiedStandard ? '' : c.cite,
+                           detail: c.detail + (unverifiedStandard ? ' Verify the applicable edition, project specification and vendor data.' : ''),
+                           status: sv === 'fail' ? 'fail' : (sv === 'ok' && !unverifiedStandard ? 'pass' : 'warn') });
         });
         engChecks.push({ key: 'motor', label: 'Motor loading', clause: 'IEC 60072',
           status: motorLoading > 100 ? 'fail' : (motorLoading > 95 ? 'warn' : 'pass'),
@@ -20052,9 +20053,12 @@ function updateGas3D() {
       { size: 10, bold: true, anchor: 'middle', fill: cavOK ? '#16a34a' : '#dc2626',
         alt: [{ x: 470, y: gradeY + 66, anchor: 'middle' }, { x: 470, y: gradeY + 88, anchor: 'middle' }] });
 
+    T('SCHEMATIC — NOT FOR FABRICATION', 470, 18,
+      { size: 9, bold: true, anchor: 'middle', fill: '#475569',
+        alt: [{ x: 470, y: 34, anchor: 'middle' }, { x: 470, y: 50, anchor: 'middle' }] });
     /* The sheet is exactly as big as the drawing needs. */
     return '<svg viewBox="' + L.viewBox(14) + '" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"'
-      + ' style="width:100%;max-width:820px;background:#f8fafc;border-radius:8px;border:1px solid #cbd5e1;font-family:Arial,Helvetica,sans-serif;">'
+      + ' style="display:block;width:100%;height:auto;max-width:820px;background:#f8fafc;border-radius:8px;border:1px solid #cbd5e1;font-family:Arial,Helvetica,sans-serif;">'
       + '<defs><linearGradient id="tankG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#93c5fd"/><stop offset="100%" stop-color="#2563eb"/></linearGradient>'
       + '<linearGradient id="pumpG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6366f1"/><stop offset="100%" stop-color="#4f46e5"/></linearGradient>'
       + '<marker id="arrowP" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/></marker></defs>'

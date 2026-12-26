@@ -110,7 +110,7 @@ const fs=require('fs');
     const drawing=await exportSvg;
     const svg=fs.readFileSync(await drawing.path(),'utf8');
     if(process.env.PUMP_AUDIT_DIR)fs.writeFileSync(path.join(process.env.PUMP_AUDIT_DIR,'pump-drawing.svg'),svg);
-    if(!svg.includes('<svg') || /\bNaN\b|\bundefined\b/.test(svg)) throw Error('exported pump SVG is missing or contains invalid dimensions');
+    if(!svg.includes('<svg') || !svg.includes('NOT FOR FABRICATION') || /\bNaN\b|\bundefined\b/.test(svg)) throw Error('exported pump SVG is missing, lacks its schematic label, or contains invalid dimensions');
     console.log('PASS pump drawing exported as valid SVG');
     await page.keyboard.press('Escape');
     await page.evaluate(()=>{const e=document.getElementById('pump-results');if(e)e.style.setProperty('display','flex','important');document.getElementById('pump-livepanel-3d').scrollIntoView();});
