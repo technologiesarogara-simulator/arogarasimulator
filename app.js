@@ -4407,9 +4407,11 @@ function runActualPumpCalculations(isApplyAction) {
       var vendorLines = rawVendor.split(/\r?\n/).filter(function(x){return x.trim();});
       var vendorPoints = vendorLines.map(function(x){var f=x.split(',');return f.length === 2 && f.every(function(z){return z.trim() !== '' && Number.isFinite(Number(z));}) ? {q:Number(f[0]),h:Number(f[1])} : null;});
       var vc = vendorPoints.some(function(p){return !p || p.q < 0 || p.h < 0;}) ? {valid:false,reason:'Each line must contain a non-negative flow, head pair.'} : window.AROPUMPVENDOR.buildVendorCurve(vendorPoints, NaN);
-      var vp = vc.valid && pumpCurve && pumpCurve.system ? CURVE.operatingPoint(vc, pumpCurve.system) : null;
-      vendorAssessment = {valid:!!vc.valid, reason:vc.reason || '', min:vc.Qmin, max:vc.Qmax, points:vc.points || [], operating:vp ? {Q:vp.Q,H:vp.H} : null};
-      if (vendorResult) vendorResult.textContent = !vc.valid ? 'DATA REQUIRED: ' + vc.reason : vp ? 'Vendor Q–H / estimated system intersection: ' + vp.Q.toFixed(2) + ' m³/h, ' + vp.H.toFixed(2) + ' m. Head-only data; confirm efficiency, NPSHr and BEP with vendor.' : 'No supported intersection within the entered vendor flow range, or system data unavailable.';
+      var crossings = vc.valid && pumpCurve && pumpCurve.system ? window.AROPUMPVENDOR.findIntersections(vc,pumpCurve.system) : null;
+      var intersectionList = crossings && crossings.valid ? crossings.intersections : [];
+      var vp = intersectionList.length === 1 && intersectionList[0].stability === 'stable' ? intersectionList[0] : null;
+      vendorAssessment = {valid:!!vc.valid, reason:vc.reason || (crossings && crossings.reason) || '', min:vc.Qmin, max:vc.Qmax, points:vc.points || [], intersections:intersectionList, operating:vp ? {Q:vp.Q,H:vp.H} : null};
+      if (vendorResult) vendorResult.textContent = !vc.valid ? 'DATA REQUIRED: ' + vc.reason : crossings && !crossings.valid ? 'REVIEW: ' + crossings.reason : intersectionList.length ? 'Vendor Q–H / estimated Q² system intersections: ' + intersectionList.map(function(p){return p.Q.toFixed(2)+' m³/h at '+p.H.toFixed(2)+' m ('+p.stability+' screening)';}).join('; ') + '. ' + (vp ? 'Unique stable screening point. ' : 'No unique stable point selected; review all intersections. ') + 'Confirm the system model and vendor data.' : 'No supported intersection within the entered vendor flow range, or system data unavailable.';
     } else if (vendorResult) vendorResult.textContent = 'DATA REQUIRED: enter manufacturer Q–H points to assess an intersection.';
 
     var perfInput = document.getElementById('pump-vendor-performance');
@@ -5836,13 +5838,13 @@ function drawPumpCavitationCharts(i, r) {
   const pressureNote = document.getElementById('pump-pressure-profile-note');
   const capacityNote = document.getElementById('pump-npsh-capacity-note');
   if ((!pressureCanvas && !capacityCanvas) || typeof Chart === 'undefined' || !i || !r) return;
-  const g = 9.80665;
+  const g = 9.81;
   const rho = Number(i.rho);
   const qd = Number(r.designVolFlow);
   const tankHead = Number(i.vesselPressA) * 100000 / (rho * g);
   const hf = Number(i.sucDp) * 100000 / (rho * g);
   const hv = Number(r.pVapM);
-  const flangeHead = Number(r.pSucTotalA) * 100000 / (rho * g);
+  const flangeHead = Number(r.pSucA) * 100000 / (rho * g);
   const dischargeHead = Number(r.pDischA) * 100000 / (rho * g);
   const margin = Number(r.npshMargin);
   const npshr = Number(i.npshr || r.npshr);
@@ -5872,11 +5874,9 @@ function drawPumpCavitationCharts(i, r) {
 
   if (pressureCanvas) {
     if (pumpPressureProfileChart) { try { pumpPressureProfileChart.destroy(); } catch (e) {} }
-    const safeMinimumHead = hv + Math.max(0.10, Math.min(Math.max(margin, 0), Math.max(npshr, 0.25)));
-    const minimumHead = margin >= 0 ? safeMinimumHead : hv - Math.min(1.5, Math.abs(margin) + 0.10);
-    const cavitating = minimumHead <= hv;
-    const labels = ['Liquid surface', 'Suction flange', 'Minimum internal pressure', 'Discharge'];
-    const profile = [tankHead, flangeHead, minimumHead, dischargeHead];
+    const cavitating = flangeHead <= hv;
+    const labels = ['Liquid surface', 'Suction flange static', 'Discharge flange static'];
+    const profile = [tankHead, flangeHead, dischargeHead];
     const vapour = labels.map(function () { return hv; });
     const headAndBar = function (head) { return head.toFixed(2) + ' m / ' + (head * rho * g / 100000).toFixed(3) + ' bar a'; };
     pumpPressureProfileChart = window.pumpPressureProfileChart = new Chart(pressureCanvas.getContext('2d'), {
@@ -5890,10 +5890,10 @@ function drawPumpCavitationCharts(i, r) {
         scales: { x: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,.10)' } }, y: { title: { display: true, text: 'Absolute pressure: m liquid (bar a on labels)', color: '#64748b' }, ticks: { color: '#64748b' }, grid: { color: 'rgba(148,163,184,.12)' } } }
       }
     });
-    if (pressureNote) pressureNote.innerHTML = (cavitating
-      ? '<b style="color:#ef4444;">CAVITATION SCREEN: the minimum internal-pressure estimate falls below vapour-pressure head.</b> Reduce suction loss, reduce temperature, increase surface pressure, or select a lower-NPSHr pump.'
-      : '<b style="color:#22c55e;">NON-CAVITATING SCREEN: the minimum internal-pressure estimate remains above vapour-pressure head.</b>')
-      + ' <b>Fluid:</b> ' + String(i.fluidVal || 'Selected fluid') + ' · <b>VP at operating temperature:</b> ' + Number(r.pVapBarA).toFixed(4) + ' bar a / ' + hv.toFixed(3) + ' m liquid. Values show metres of pumped liquid and bar absolute. The minimum internal-pressure location differs by pump family; this is a screening estimate, confirmed by the vendor NPSH3 curve.';
+    if (pressureNote) pressureNote.textContent = (cavitating
+      ? 'Suction flange static pressure is at or below vapour pressure; review the liquid operating basis. '
+      : 'Suction flange static pressure is above vapour pressure; cavitation is not ruled out. ')
+      + 'The plotted flange values are static pressure heads. A negative absolute value is a diagnostic of infeasible inputs. Internal pump pressure is not calculated; use manufacturer NPSH3 and an applicable margin criterion.';
   }
 
   if (capacityCanvas) {
@@ -5933,7 +5933,7 @@ function drawPumpCavitationCharts(i, r) {
         scales: { x: { type: 'linear', title: { display: true, text: 'Capacity (m³/h)', color: '#64748b' }, ticks: { color: '#64748b' }, grid: { color: 'rgba(148,163,184,.12)' } }, y: { title: { display: true, text: 'NPSH (m liquid)', color: '#64748b' }, ticks: { color: '#64748b' }, grid: { color: 'rgba(148,163,184,.12)' } } }
       }
     });
-    if (capacityNote) capacityNote.innerHTML = 'Actual operating point: <b>Q = ' + qd.toFixed(2) + ' m³/h</b>; NPSHa <b>' + Number(r.npsha).toFixed(3) + ' m</b>; NPSHr <b>' + npshr.toFixed(3) + ' m</b>; vertical line = margin <b style="color:' + (margin >= 0 ? '#22c55e' : '#ef4444') + ';">' + margin.toFixed(3) + ' m</b>. Hover over either curve at any capacity to see that capacity’s NPSHa − NPSHr gap. The system curve uses suction loss proportional to Q². The NPSHr curve is an approximation anchored to the entered vendor value at rated flow; replace it with the vendor multi-point curve for final selection.';
+    if (capacityNote) capacityNote.innerHTML = 'Design duty: <b>Q = ' + qd.toFixed(2) + ' m³/h</b>; NPSHa <b>' + Number(r.npsha).toFixed(3) + ' m</b>; NPSHr <b>' + npshr.toFixed(3) + ' m</b>; vertical line = margin <b style="color:' + (margin >= 0 ? '#22c55e' : '#ef4444') + ';">' + margin.toFixed(3) + ' m</b>. The system curve uses suction loss proportional to Q². The NPSHr curve is an approximation anchored to the entered vendor value at rated flow; replace it with the vendor multi-point curve for final selection.';
   }
 }
 function drawPumpCurveChart(r) {

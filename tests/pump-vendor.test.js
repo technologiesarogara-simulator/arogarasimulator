@@ -86,5 +86,23 @@ test('vendor performance rejects duplicates and invalid efficiency or NPSHr', ()
   assert.ok(!VEN.buildPerformanceCurve([{q:5,eff:101,npshr:2},{q:10,eff:80,npshr:3}]).valid);
   assert.ok(!VEN.buildPerformanceCurve([{q:5,eff:75,npshr:-1},{q:10,eff:80,npshr:3}]).valid);
 });
+test('finds all intersections and distinguishes locally stable and unstable crossings', () => {
+  const v=VEN.buildVendorCurve([{q:0,h:50},{q:20,h:30},{q:40,h:50},{q:60,h:30}],NaN);
+  const r=VEN.findIntersections(v,CURVE.systemCurve(40,1,40));
+  assert.strictEqual(r.valid,true);assert.strictEqual(r.intersections.length,3);
+  [10,30,50].forEach((q,i)=>close(r.intersections[i].Q,q,1e-8));
+  assert.deepStrictEqual(r.intersections.map(p=>p.stability),['stable','unstable','stable']);
+});
+test('coincident vendor and system segment is indeterminate rather than a selected duty', () => {
+  const v=VEN.buildVendorCurve([{q:0,h:40},{q:20,h:40}],NaN);
+  const r=VEN.findIntersections(v,CURVE.systemCurve(40,1,40));
+  assert.strictEqual(r.valid,false);assert.match(r.reason,/not unique/);
+});
+test('intersection exactly on a vendor endpoint is reported without a stability claim', () => {
+  const v=VEN.buildVendorCurve([{q:10,h:50},{q:20,h:40}],NaN);
+  const r=VEN.findIntersections(v,CURVE.systemCurve(50,1,50));
+  assert.strictEqual(r.intersections.length,1);close(r.intersections[0].Q,10,1e-8);
+  assert.strictEqual(r.intersections[0].stability,'indeterminate');
+});
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail > 0 ? 1 : 0);
