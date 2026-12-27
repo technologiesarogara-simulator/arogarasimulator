@@ -139,6 +139,16 @@ test('centrifugal impeller and casing schematic sheets render from one screening
     saveAudit(id,svg);
   }
 });
+test('impeller sheets render for all four specific-speed screening bands', () => {
+  setBaseCalc();
+  [1200,2500,6000,11000].forEach(function(ns){
+    const classification=global.AROPUMPIMPELLER.classify(ns);
+    window.pumpAdvancedState={euler:{applicable:true,shapeFamily:classification.shapeFamily,Ns:ns,D2_m:0.192,beta2Deg:25,U2_ms:29.12,Cm2_ms:4},classify:classification};
+    const svg=window.ARODWG.svgFor('pump-impeller');
+    assert.ok(svg && svg.includes('NOT FOR FABRICATION') && !/\bNaN\b|\bundefined\b/.test(svg),'Ns='+ns);
+    saveAudit('pump-impeller-ns'+ns,svg);
+  });
+});
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed\n');
 process.exit(fail ? 1 : 0);

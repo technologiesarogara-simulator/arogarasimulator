@@ -136,5 +136,17 @@ test('distinct nearby crossings are not merged by a flow-range tolerance', () =>
   const r=VEN.findIntersections(v,CURVE.systemCurve(40,1,40));
   assert.strictEqual(r.intersections.length,2);
 });
+test('small quadratic coefficients retain accurate intersections at different flow scales', () => {
+  for(const c of [{max:1000,k:1e-14},{max:1e9,k:1e-15}]) {
+    const v=VEN.buildVendorCurve([{q:0,h:100},{q:c.max,h:0}],NaN);
+    const sys={Hstatic:50,k:c.k,head:q=>50+c.k*q*q};
+    // Independent rationalized positive solution of kQ² + (100/max)Q − 50 = 0.
+    const b=100/c.max, expected=100/(b+Math.sqrt(b*b+200*c.k));
+    const out=VEN.findIntersections(v,sys);
+    assert.strictEqual(out.intersections.length,1);
+    close(out.intersections[0].Q,expected,Math.max(1e-8,expected*1e-10),'flow at k='+c.k);
+    assert.strictEqual(out.intersections[0].stability,'stable');
+  }
+});
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail > 0 ? 1 : 0);
