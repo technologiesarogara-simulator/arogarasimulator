@@ -172,7 +172,14 @@ test('selectFamilies: a tight/negative NPSH margin penalises high-NPSH-sensitivi
   assert.ok(bBad['vs-turbine-deepwell'].score > bGood['vs-turbine-deepwell'].score,
     'low-npshr family (submerged suction, vertical turbine) should score higher once the margin goes negative');
   assert.strictEqual(bBad['esc-oh2'].criteria.npsh, 'fail', 'expected the npsh criterion to fail once penalised');
+  assert.strictEqual(bBad['vs-turbine-deepwell'].criteria.npsh, 'marginal', 'low-NPSHr characteristics must not turn a deficit into a pass');
+  assert.ok(bBad['vs-turbine-deepwell'].warnings.some((w) => /does not establish an adequate suction margin/i.test(w)));
   assert.ok(bBad['esc-oh2'].warnings.some((w) => /NPSH/i.test(w)), 'expected an NPSH warning on the penalised family');
+});
+
+test('selectFamilies: missing NPSH margin never receives a passing verdict', () => {
+  const r = FAM.selectFamilies({ Q_m3h: 50, H_m: 100, viscosityCst: 1 });
+  assert.ok(r.ranked.every(f => f.criteria.npsh === 'marginal'));
 });
 
 test('selectFamilies: dry-run/self-priming requirement rewards capable families and penalises incapable ones', () => {

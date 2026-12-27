@@ -4834,8 +4834,10 @@ function runActualPumpCalculations(isApplyAction) {
       dsCompany, dsProjectLoc, dsService, dsEngineer, dsDate, dsRev,
       tempMinC, tempNormC, tempMaxC, rho, mu, pVapBarA,
       tempOp: tempMaxC, tempMin: tempMaxC, tempNorm: tempMaxC, tempMax: tempMaxC,
-      vpBasis: (window.AROVP && window.AROVP.has(fluidVal)) ? window.AROVP.basis(fluidVal) : 'User-supplied — no correlation applied.',
-      vpSource: !isNaN(vpUserVal) ? 'user' : ((window.AROVP && window.AROVP.has(fluidVal)) ? 'correlation' : 'user'),
+      vpBasis: ((document.getElementById('pump-fluid-state') || {}).value === 'saturated') ? 'Saturated-liquid assumption: vapour pressure equals surface absolute pressure.'
+        : ((document.getElementById('pump-vp-override') || {}).checked || isCustomFluid || !(window.AROVP && window.AROVP.has(fluidVal))) ? 'User-supplied vapour pressure — no correlation applied.' : window.AROVP.basis(fluidVal),
+      vpSource: ((document.getElementById('pump-fluid-state') || {}).value === 'saturated') ? 'saturated'
+        : ((document.getElementById('pump-vp-override') || {}).checked || isCustomFluid || !(window.AROVP && window.AROVP.has(fluidVal))) ? 'user' : 'correlation',
       /* The suction condition decides what the vapour pressure means, so the
          report has to carry it — a saturated duty and a subcooled one can
          print the same Pv and describe completely different machines. */
@@ -4983,7 +4985,7 @@ function runActualPumpCalculations(isApplyAction) {
     setTxt("out-pump-sf-out", motorSf.toFixed(0));
     setVal("out-pump-motor-kw", motorSelKw, "power", 4);
     setVal("out-pump-std-motor-kw", stdMotorKw, "power", 2);
-    setVal("out-pump-std-motor-hp", stdMotorHp, "power", 2);
+    setTxt("out-pump-std-motor-hp", isFinite(stdMotorHp) ? stdMotorHp.toFixed(2) : '—');
     setTxt("out-pump-motor-loading", motorLoading.toFixed(1));
     // Enhanced Motor Loading card
     const motorLoadingDisplay = document.getElementById("out-pump-motor-loading-display");
@@ -5071,6 +5073,8 @@ function runActualPumpCalculations(isApplyAction) {
         pulsationSensitive: (document.getElementById('pump-pulsation-sensitive') || {}).value === 'yes',
         tempC: isFinite(tempMaxC) ? tempMaxC : null, fluidKey: fluidVal, designPressBarG: isFinite(pDischG) ? pDischG : null
       });
+      familySelectionResult.selectionBlocked = cavType === 'fail';
+      familySelectionResult.selectionBlockReason = cavType === 'fail' ? cavText : '';
       /* Keep tank source, liquid level and pump elevation connected to the
          selection, comparison, 3D selected pump and report. `lll` is the
          calculated low liquid elevation used by the NPSH calculation above. */
@@ -5740,7 +5744,7 @@ function runActualPumpCalculations(isApplyAction) {
       }
     }
 
-    logConsole("Pump Sizing OK. NPSHa: " + fromSIDisplay("length-m", npsha, 4) + " | DH: " + fromSIDisplay("length-m", diffHeadCal, 4) + " | Motor: " + fromSIDisplay("power", stdMotorKw, 2) + " | Load: " + motorLoading.toFixed(1) + "%", cavType === "fail" ? "error" : "success");
+    logConsole((cavType === "fail" ? "PUMP DUTY REQUIRES REVIEW. " : "Pump screening calculated. ") + "NPSHa: " + fromSIDisplay("length-m", npsha, 4) + " | DH: " + fromSIDisplay("length-m", diffHeadCal, 4) + " | Motor: " + fromSIDisplay("power", stdMotorKw, 2) + " | Load: " + motorLoading.toFixed(1) + "%", cavType === "fail" ? "error" : "success");
 
   } catch (err) {
     logConsole("Pump calculation error: " + err.message, "error");
@@ -6186,8 +6190,9 @@ function renderPumpDecisionSummary(result) {
   var duty = result.duty || {};
   var sourceOk = !advisor.liftDuty || (advisor.eligibleCount || 0) > 0;
   var failed = Object.keys(top.criteria || {}).filter(function (k) { return top.criteria[k] === 'fail'; });
-  var commercial = sourceOk && !failed.length ? 'PRELIMINARY COMMERCIAL MATCH' : 'VENDOR / DESIGN CHANGE REQUIRED';
-  var commercialColor = commercial === 'PRELIMINARY COMMERCIAL MATCH' ? '#22c55e' : '#f59e0b';
+  var commercial = result.selectionBlocked ? 'DUTY INFEASIBLE — REVISE SUCTION BASIS'
+    : sourceOk && !failed.length ? 'SCREENING CANDIDATE — VENDOR DATA REQUIRED' : 'VENDOR / DESIGN CHANGE REQUIRED';
+  var commercialColor = result.selectionBlocked ? '#ef4444' : '#f59e0b';
   var service = [
     ['FLOW', isFinite(duty.Q_m3h) ? duty.Q_m3h.toFixed(2) + ' m³/h' : 'Not calculated'],
     ['HEAD', isFinite(duty.H_m) ? duty.H_m.toFixed(1) + ' m' : 'Not calculated'],
@@ -6217,11 +6222,12 @@ function renderPumpDecisionSummary(result) {
       ? 'Confirm vessel pressure at minimum liquid level and against casing, seal, nozzle and relief-device ratings. If pressure can fall, lower the pump or provide booster/priming support.'
       : 'Maintain flooded suction. If the pump must be above the liquid level, evaluate a self-priming package and its verified lift limit.');
   var blockers = [];
+  if (result.selectionBlocked) blockers.push(result.selectionBlockReason + '. Correct the duty before selecting a pump.');
   if (!sourceOk) blockers.push('No eligible self-priming family remains for the entered suction lift.');
   failed.forEach(function (k) { blockers.push('Top candidate fails ' + k + ' suitability.'); });
   if (isFinite(duty.npshMarginM) && duty.npshMarginM < 1) blockers.push('Tight NPSH margin requires vendor NPSHr confirmation.');
   box.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">'
-    + '<div><b style="color:#fff;font-size:13px;">RECOMMENDED: ' + esc(top.name) + '</b><br><span style="color:#94a3b8;">' + esc(top.application || top.note || '') + '</span></div>'
+    + '<div><b style="color:#fff;font-size:13px;">' + (result.selectionBlocked ? 'ILLUSTRATIVE CANDIDATE — NOT A RECOMMENDATION: ' : 'SCREENING CANDIDATE: ') + esc(top.name) + '</b><br><span style="color:#94a3b8;">' + esc(top.application || top.note || '') + '</span></div>'
     + '<span style="padding:4px 7px;border:1px solid ' + commercialColor + ';border-radius:999px;color:' + commercialColor + ';font-size:9px;font-weight:800;">' + commercial + '</span></div>'
     + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px;margin-bottom:12px;">' + serviceHtml + '</div>'
     + '<div style="font-weight:800;color:#f8fafc;margin-bottom:5px;">SUITABLE FAMILY COMPARISON — WHY THIS PUMP LEADS</div>'
@@ -6382,12 +6388,12 @@ function renderPumpFamilySelection(result) {
 
   detail.innerHTML = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">'
     + (chosen.id === result.top.id
-      ? '<span style="color:#a855f7;font-weight:800;font-family:var(--font-mono);font-size:10.5px;">&#10003; TOP PICK</span>'
+      ? '<span style="color:#a855f7;font-weight:800;font-family:var(--font-mono);font-size:10.5px;">' + (result.selectionBlocked ? 'CANDIDATE ONLY — DUTY INFEASIBLE' : 'TOP SCREENING CANDIDATE') + '</span>'
       : '<span style="color:var(--text-muted);font-family:var(--font-mono);font-size:10.5px;">ALTERNATIVE UNDER REVIEW</span>')
     + '<b style="font-family:var(--font-mono);font-size:12px;color:var(--text-header);">' + esc(chosen.name) + '</b>'
     + '<span style="font-family:var(--font-mono);font-size:9.5px;color:var(--text-muted);">' + esc(pumpFamilyNotation(chosen)) + (chosen.apiClass ? ' · ' + esc(chosen.apiClass) : '') + '</span>'
     + (chosen.fullTrack
-      ? '<span style="font-size:8.5px;font-weight:700;color:#22c55e;background:rgba(34,197,94,0.12);padding:1px 6px;border-radius:999px;">FULL MECHANICAL DESIGN AVAILABLE</span>'
+      ? '<span style="font-size:8.5px;font-weight:700;color:#22c55e;background:rgba(34,197,94,0.12);padding:1px 6px;border-radius:999px;">ADDITIONAL SCREENING AVAILABLE</span>'
       : '<span style="font-size:8.5px;font-weight:700;color:#94a3b8;background:rgba(148,163,184,0.12);padding:1px 6px;border-radius:999px;">REFERENCE DATA ONLY</span>')
     + '</div>'
     + '<div style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted);margin-bottom:5px;">' + esc(chosen.application || chosen.note || '') + '</div>'
@@ -6830,7 +6836,11 @@ function syncPumpVapourPressure() {
     const L = (v) => isFinite(v) ? (lC ? lC.fromSI(v, sys) : v).toFixed(3) + ' ' + lS : '—';
     const row = (k, v, c) => '<div style="display:flex;justify-content:space-between;gap:8px;">'
       + '<span style="color:#94a3b8;">' + k + '</span><b style="color:' + (c || '#e2e8f0') + ';">' + v + '</b></div>';
-    const ok = mode === 'saturated' ? '#f87171' : (opts.margin > 0 ? '#22c55e' : '#f87171');
+    const ok = mode === 'saturated' ? '#f87171' : (!isFinite(opts.margin) ? '#f59e0b' : (opts.margin > 0 ? '#22c55e' : '#f87171'));
+    const phaseStatus = mode === 'saturated' ? 'SATURATED LIQUID'
+      : !isFinite(opts.margin) ? 'PHASE NOT VERIFIED'
+      : opts.margin <= 0 ? 'VAPOUR PRESSURE AT OR ABOVE SURFACE PRESSURE — REVIEW'
+      : 'SUBCOOLED LIQUID';
     box.innerHTML =
       row('Suction pressure', P(opts.pSuc))
       + row(mode === 'saturated' ? 'Vapour pressure @ suction pressure' : 'Vapour pressure @ operating T', P(opts.pv))
@@ -6839,7 +6849,7 @@ function syncPumpVapourPressure() {
       + row('Subcooling  ΔT = Tsat − T', mode === 'saturated' ? '0.0 ' + dS : D(opts.subcool))
       + row('Vapour pressure head', L(opts.hv))
       + row('Vapour pressure margin', P(opts.margin))
-      + row('Phase status', mode === 'saturated' ? 'SATURATED LIQUID' : 'SUBCOOLED LIQUID', ok);
+      + row('Phase status', phaseStatus, ok);
   }
 
   if (saturated) {
@@ -6945,8 +6955,8 @@ function syncPumpVapourPressure() {
   /* The rest of the state, so the phase is shown rather than assumed. */
   (function () {
     const pSuc = suctionAbs();
-    const pvNow = isFinite(T) ? window.AROVP.pBarA(fluid, T) : NaN;
-    const tsatN = window.AROVP.tSat ? window.AROVP.tSat(fluid, pSuc) : NaN;
+    const pvNow = overriding ? siOf('pump-vapor-pres', NaN) : (isFinite(T) ? window.AROVP.pBarA(fluid, T) : NaN);
+    const tsatN = !overriding && window.AROVP.tSat ? window.AROVP.tSat(fluid, pSuc) : NaN;
     const rhoN = parseFloat((document.getElementById('pump-density') || {}).value) || NaN;
     paintState('subcooled', {
       pSuc: pSuc, pv: pvNow, tsat: tsatN, top: T,
@@ -6979,7 +6989,7 @@ function syncPumpVapourPressure() {
       }
     }
 
-    basisEl.innerHTML = '<b style="color:#38bdf8;">' + escapeHtmlSafe(window.AROVP.label(fluid)) + '</b> — '
+    basisEl.innerHTML = overriding ? 'Manual vapour-pressure override is active. Phase screening uses the entered absolute pressure; verify the value at the operating temperature.' : '<b style="color:#38bdf8;">' + escapeHtmlSafe(window.AROVP.label(fluid)) + '</b> — '
       + escapeHtmlSafe(window.AROVP.basis(fluid))
       + (isFinite(T) ? '<br/>At ' + tDisp(T).toFixed(1) + ' ' + tSym + ' the vapour pressure is <b style="color:var(--text-header);">'
           + pDispVal(window.AROVP.pBarA(fluid, T)).toPrecision(4) + ' ' + pSym + pSuffix + '</b>. Edit the field to override with a measured value.' : '')
@@ -8277,13 +8287,12 @@ document.addEventListener("DOMContentLoaded", () => {
     syncPumpVapourPressure();
     try { if (typeof runActualPumpCalculations === 'function') runActualPumpCalculations(); } catch (e) {}
   });
-  ['pump-vessel-press-g', 'pump-suc-source-type', 'pump-atm-pressure'].forEach(function (fid) {
+  ['pump-vapor-pres', 'pump-density', 'pump-vessel-press-g', 'pump-suc-source-type', 'pump-atm-pressure'].forEach(function (fid) {
     var el = document.getElementById(fid);
     if (!el) return;
     ['input', 'change'].forEach(function (ev) {
       el.addEventListener(ev, function () {
-        var st = document.getElementById('pump-fluid-state');
-        if (st && st.value === 'saturated') syncPumpVapourPressure();
+        syncPumpVapourPressure();
       });
     });
   });
