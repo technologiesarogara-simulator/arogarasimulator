@@ -33,10 +33,10 @@ test('interpolate: exact at entered breakpoints and exact linear midpoint', () =
   close(VEN.interpolate(pts, 75), 40, 1e-9, 'midpoint of the second segment');
 });
 
-test('interpolate: holds flat outside the entered range rather than extrapolating a slope', () => {
+test('interpolate: outside the entered range is unavailable, never held flat', () => {
   const pts = [{ q: 10, h: 55 }, { q: 90, h: 35 }];
-  close(VEN.interpolate(pts, 0), 55, 1e-9);
-  close(VEN.interpolate(pts, 1000), 35, 1e-9);
+  assert.ok(Number.isNaN(VEN.interpolate(pts, 0)));
+  assert.ok(Number.isNaN(VEN.interpolate(pts, 1000)));
 });
 
 test('buildVendorCurve: fewer than two valid points is invalid, not a fabricated curve', () => {
@@ -124,6 +124,17 @@ test('no intersection inside the vendor range is not extrapolated', () => {
   const v=VEN.buildVendorCurve([{q:10,h:10},{q:20,h:5}],NaN);
   const r=VEN.findIntersections(v,CURVE.systemCurve(40,1,40));
   assert.strictEqual(r.valid,true);assert.deepStrictEqual(r.intersections,[]);
+});
+test('closely spaced crossings use local stability rather than skipping over each other', () => {
+  const v=VEN.buildVendorCurve([{q:0,h:39},{q:50,h:39},{q:50.00001,h:41},{q:50.00002,h:39},{q:100,h:39}],NaN);
+  const r=VEN.findIntersections(v,CURVE.systemCurve(40,1,40));
+  assert.strictEqual(r.intersections.length,2);
+  assert.deepStrictEqual(r.intersections.map(p=>p.stability),['unstable','stable']);
+});
+test('distinct nearby crossings are not merged by a flow-range tolerance', () => {
+  const v=VEN.buildVendorCurve([{q:0,h:39},{q:50,h:39},{q:50.0000001,h:41},{q:50.0000002,h:39},{q:100,h:39}],NaN);
+  const r=VEN.findIntersections(v,CURVE.systemCurve(40,1,40));
+  assert.strictEqual(r.intersections.length,2);
 });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail > 0 ? 1 : 0);
