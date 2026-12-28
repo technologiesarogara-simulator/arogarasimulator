@@ -2649,8 +2649,7 @@ body.light-theme .pump-mini-card {
                           <li><b>Service Fluid</b> &mdash; pick from the list. Density, viscosity and the vapour-pressure basis
                           are filled in for you.</li>
                           <li><b>Liquid Density</b> and <b>Dynamic Viscosity</b> &mdash; overwrite the filled values whenever you
-                          have datasheet figures. Viscosity above roughly 20 cSt triggers the ANSI/HI 9.6.7 viscous
-                          correction automatically.</li>
+                          have datasheet figures. Choose the efficiency basis in section 07: actual-liquid efficiency is used directly; the water-curve basis applies a preliminary viscosity correction where applicable. Confirm the selected efficiency with the vendor.</li>
                           <li><b>Vapor Pressure</b> &mdash; calculated from the operating temperature by the Antoine equation,
                           with constants from Perry's Chemical Engineers' Handbook, Table 2-8. It is editable: type over it if
                           you have a measured figure. Choosing <i>user defined</i> as the fluid leaves it blank for you to fill in.</li>
@@ -2701,7 +2700,7 @@ body.light-theme .pump-mini-card {
                         </div>
 
                         <h4 class="aro-doc-h">Step 6 &mdash; 06 &middot; Discharge side</h4>
-                        <p><b>Max Destination Pressure</b> (absolute) and <b>Discharge Elevation</b> set where the liquid has to
+                        <p><b>Max Destination Pressure</b> (gauge) and <b>Discharge Elevation</b> set where the liquid has to
                         arrive. The discharge &Delta;P works exactly as the suction side, with its own calculator.
                         <b>Shut&#8209;off Head Margin</b> sets the head rise used when checking the curve to shut&#8209;off.</p>
                         <p class="aro-doc-note">Elevations are measured against plant grade, but the lift the pump does is
@@ -2715,6 +2714,7 @@ body.light-theme .pump-mini-card {
                         the choice back to the software. <b>Motor Service Factor</b> is applied when sizing the motor.</p>
 
                         <h4 class="aro-doc-h">Step 8 &mdash; 08 &middot; Machine data</h4>
+                        <div class="aro-doc-callout aro-doc-callout--warn"><b>Auto-upgrade and design status:</b> automatic adjustments cannot establish manufacturer NPSH, performance curves, project limits or standards compliance. Review remaining warnings individually. Altering process flow, vessel elevation or allowable losses changes the design basis and must be checked against the actual installation. The 3D instruments and connection pipes are illustrative: gauge text is calculated, the needle is symbolic, and no pipe schedule or flange rating is established by the picture.</div>
                         <p>Optional machine data for pump curve screening, speed-dependent performance and the selected-family 3D animation.</p>
                         <ul class="aro-doc-ul">
                           <li><b>Pump Speed</b>, <b>Stages</b>, <b>Impeller Suction</b> (single or double) &mdash; feed specific speed and
@@ -4094,7 +4094,7 @@ body.light-theme .pump-mini-card {
               <!-- dynamic suggestions list -->
             </div>
             <div id="pump-assistant-apply-all-wrapper" style="margin-top: var(--space-sm); display: none; text-align: right;">
-              <button type="button" id="btn-pump-apply-all-suggestions" class="btn" style="font-size:11px; font-family: var(--font-mono); padding: 4px 8px; background: transparent; border: 1px solid var(--color-saffron); color: var(--color-saffron); cursor: pointer; transition: all var(--transition-fast);">APPLY ALL SUGGESTIONS ⚡</button>
+              <button type="button" id="btn-pump-apply-all-suggestions" class="btn" style="font-size:11px; font-family: var(--font-mono); padding: 4px 8px; background: transparent; border: 1px solid var(--color-saffron); color: var(--color-saffron); cursor: pointer; transition: all var(--transition-fast);">CHECK NOZZLE SUGGESTIONS ⚡</button>
             </div>
           </div>
 
@@ -6886,8 +6886,8 @@ body.light-theme .pump-mini-card {
 <script src="lib/aro-pumplcc.js?v=1"></script>
 <script src="lib/aro-pumpcompare.js?v=1"></script>
 <script src="lib/aro-pumplivepanel.js?v=20261023-industrial-internals"></script>
-<script src="lib/aro-pumpoperating.js?v=20261228-pump-instruments-2"></script>
-<script src="app.js?v=20261228-pump-rendering-2"></script>
+<script src="lib/aro-pumpoperating.js?v=20261228-pump-gauge-3"></script>
+<script src="app.js?v=20261228-pump-advice-3"></script>
 <script src="lib/aro-pumpliveflow.js?v=20261101-continuous-fluid-r2"></script>
 <script src="lib/aro-partsym.js?v=1"></script>
 <script src="lib/aro-workbench.js?v=40"></script>
@@ -6915,7 +6915,7 @@ body.light-theme .pump-mini-card {
      exists before any of this file's body markup starts parsing — see the
      comment next to its <script> tag there for why. -->
 
-<script src="lib/aro-engineering.js?v=20261027-safety-basics-r1"></script>
+<script src="lib/aro-engineering.js?v=20261228-pump-trace-3"></script>
 <script src="lib/aro-state.js?v=13"></script>
 <script src="lib/aro-project.js?v=4"></script>
 <script src="lib/aro-drawing.js?v=16"></script>

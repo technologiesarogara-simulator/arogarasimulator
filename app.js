@@ -3659,14 +3659,20 @@ function applyPumpCorrection(type) {
     const Q_m3s = window.state.pump.results.designVolFlow / 3600;
     const recNozzle = findNozzleForRange(Q_m3s, 0.5, 1.5, 1.0);
     pumpCorrections.suctionNps = recNozzle.nps;
+    const sucSelect = document.getElementById('pump-check-suc-nozzle-select');
+    if (sucSelect) { const option = Array.from(sucSelect.options).find(o => o.value !== '' && Math.abs(Number(o.value) - recNozzle.id) < 0.1); if (option) sucSelect.value = option.value; }
     runActualPumpCalculations(true);
-    logConsole(`Design Assistant: Suction nozzle size updated to standard NPS ${recNozzle.nps}.`, "success");
+    const actualV = window.state?.pump?.results?.velSuc;
+    logConsole(`Design Assistant: Suction NPS ${recNozzle.nps}; velocity ${Number.isFinite(actualV) ? actualV.toFixed(2) + ' m/s' : 'unavailable'}. ${Number.isFinite(actualV) && actualV >= 0.5 && actualV <= 1.5 ? 'Screening range met.' : 'Screening range remains unmet; review the duty and vendor connection.'}`, Number.isFinite(actualV) && actualV >= 0.5 && actualV <= 1.5 ? 'success' : 'warn');
   } else if (type === "dischargeVel") {
     const Q_m3s = window.state.pump.results.designVolFlow / 3600;
     const recNozzle = findNozzleForRange(Q_m3s, 1.5, 3.0, 2.0);
     pumpCorrections.dischargeNps = recNozzle.nps;
+    const disSelect = document.getElementById('pump-check-dis-nozzle-select');
+    if (disSelect) { const option = Array.from(disSelect.options).find(o => o.value !== '' && Math.abs(Number(o.value) - recNozzle.id) < 0.1); if (option) disSelect.value = option.value; }
     runActualPumpCalculations(true);
-    logConsole(`Design Assistant: Discharge nozzle size updated to standard NPS ${recNozzle.nps}.`, "success");
+    const actualV = window.state?.pump?.results?.velDis;
+    logConsole(`Design Assistant: Discharge NPS ${recNozzle.nps}; velocity ${Number.isFinite(actualV) ? actualV.toFixed(2) + ' m/s' : 'unavailable'}. ${Number.isFinite(actualV) && actualV >= 1.5 && actualV <= 3.0 ? 'Screening range met.' : 'Screening range remains unmet; review the duty and vendor connection.'}`, Number.isFinite(actualV) && actualV >= 1.5 && actualV <= 3.0 ? 'success' : 'warn');
   } else if (type === "efficiency") {
     const effInput = document.getElementById("pump-eff-override");
     if (effInput) effInput.value = 75;
@@ -3757,8 +3763,10 @@ function applyPumpCorrection(type) {
 }
 
 function applyAllPumpSuggestions() {
-  // Apply corrections iteratively until system stabilizes
-  const correctionOrder = ["suctionVel", "dischargeVel", "motorAutoOptimize", "cavitation", "npshMargin"];
+  // Only change nozzle screening choices automatically. Process flow,
+  // elevation and piping losses are design inputs, not free variables.
+  // Vendor and standards warnings require evidence rather than auto-clearing.
+  const correctionOrder = ["suctionVel", "dischargeVel"];
   let iterations = 0;
   let applied = true;
   while (applied && iterations < 5) {
@@ -3772,14 +3780,10 @@ function applyAllPumpSuggestions() {
     for (const type of correctionOrder) {
       let needsApply = false;
       if (type === "suctionVel" && !pumpCorrections.suctionNps) {
-        const noz = getRecommendedNozzle(Q_m3s, 1.0);
-        const a = Math.PI / 4 * Math.pow(noz.id / 1000, 2);
-        const v = Q_m3s / a;
+        const v = pOut.velSuc;
         needsApply = (v < 0.5 || v > 1.5);
       } else if (type === "dischargeVel" && !pumpCorrections.dischargeNps) {
-        const noz = getRecommendedNozzle(Q_m3s, 2.0);
-        const a = Math.PI / 4 * Math.pow(noz.id / 1000, 2);
-        const v = Q_m3s / a;
+        const v = pOut.velDis;
         needsApply = (v < 1.5 || v > 3.0);
       } else if (type === "motorAutoOptimize" && !pumpCorrections.motorPowerOverride && pOut.motorLoading < 40) {
         needsApply = true;
@@ -3794,7 +3798,7 @@ function applyAllPumpSuggestions() {
       }
     }
   }
-  logConsole("Design Assistant: All suggestions applied (" + iterations + " iteration" + (iterations > 1 ? "s" : "") + ").", "success");
+  logConsole("Design Assistant: Nozzle suggestions checked. Review remaining warnings and confirm vendor data, actual elevations, flow and piping losses; automatic adjustments do not establish compliance.", "warn");
 }
 
 function runActualPumpCalculations(isApplyAction) {
@@ -8929,23 +8933,21 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnApplyAll = document.getElementById("btn-pump-apply-all-suggestions");
   if (btnApplyAll) {
     btnApplyAll.addEventListener("click", () => {
-      /* One click here can rewrite several DESIGN INPUTS at once — a nozzle
-         bore, an elevation, a motor rating. An engineer is entitled to know
-         how many of their inputs a button is about to change, and to say no.
-         The corrections themselves are unchanged; only the consent is new. */
+      /* List only the nozzle suggestions that this action can change. */
       const panel = document.getElementById('pump-assistant-content');
       const items = panel ? panel.querySelectorAll('.apply-pump-correction') : [];
       const names = [];
       for (let i = 0; i < items.length; i++) {
+        if (!['suctionVel', 'dischargeVel'].includes(items[i].getAttribute('data-correction-type'))) continue;
         const row = items[i].closest('div');
         const t = row ? (row.textContent || '').replace(/\s+/g, ' ').trim() : '';
         if (t) names.push('  \u2022 ' + t.replace(/APPLY\s*\u26a1?$/i, '').trim().slice(0, 110));
       }
       const n = names.length;
       const msg = n
-        ? 'APPLY ALL will modify ' + n + ' design input' + (n > 1 ? 's' : '') + ':\n\n'
-          + names.join('\n') + '\n\nApply all of them now?'
-        : 'APPLY ALL will modify the design inputs the assistant has recommended.\n\nApply them now?';
+        ? 'This will check and adjust up to ' + n + ' nozzle choice' + (n > 1 ? 's' : '') + ':\n\n'
+          + names.join('\n') + '\n\nProcess inputs and vendor warnings require separate review. Continue?'
+        : 'No nozzle changes are listed. Process inputs and vendor warnings require separate review. Continue?';
       if (!confirm(msg)) return;
       applyAllPumpSuggestions();
     });
