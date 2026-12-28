@@ -21762,6 +21762,7 @@ function fitPumpLiveCameraToModel() {
          peristaltic models until they looked broken. */
       var fitBox = new THREE.Box3();
       var hasPhysicalMesh = false;
+      pumpLiveViewer3D.currentGroup.updateMatrixWorld(true);
       pumpLiveViewer3D.currentGroup.traverse(function (node) {
         if (!node || !node.isMesh || (node.userData && node.userData.excludeFromFit)) return;
         var nodeBox = new THREE.Box3().setFromObject(node);
@@ -21782,7 +21783,13 @@ function fitPumpLiveCameraToModel() {
       var vertDim = Math.max(fitSize.y, 0.5);
       var distForVert = (vertDim / 2) / Math.tan(vFovRad / 2);
       var distForHoriz = (horizDim / 2) / Math.tan(hFovRad / 2);
-      var fitDist = Math.max(Math.max(distForVert, distForHoriz) * 1.25, pumpLiveViewer3D.controls.minDistance);
+      // A rotated box projects both its length and depth into the viewport.
+      // Fit its bounding sphere too, including depth perspective, so the
+      // motor and connection pipes cannot be cropped in an isometric view.
+      var sphereRadius = Math.max(0.25, fitSize.length() / 2);
+      var sphereDistance = sphereRadius / Math.sin(Math.min(vFovRad, hFovRad) / 2);
+      var fitDist = Math.max(Math.max(distForVert, distForHoriz) * 1.25, sphereDistance * 1.08, pumpLiveViewer3D.controls.minDistance);
+      pumpLiveViewer3D.controls.maxDistance = Math.max(12, fitDist * 2);
       /* Re-center the target and set the new zoom radius on BOTH
          spherical (current) and targetSpherical (goal) — controls.update()
          runs every animation frame and, with damping off, snaps spherical
