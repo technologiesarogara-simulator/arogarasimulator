@@ -16,7 +16,10 @@ for(const family of AROPUMPSTANDARD.ROWS){
   const built=pumpLiveArchetypeMesh(panel.archetype.key,family.id,{motorKw:22,sucIdMm:154.1,disIdMm:102.3});
   assert(built.ports.suction && built.ports.discharge,family.id+' missing ports');
   AROPUMPOPERATING.decorate(panel,built);
-  let meshes=0;
+  let meshes=0, flanges=0, instruments=0;
+  built.group.traverse(o=>{const n=o.userData && o.userData.partName || ''; if(n.includes('illustrative bolting')) flanges++; if(n.includes('illustrative instrument')) instruments++;});
+  assert.equal(flanges,2,family.id+' should show both connection flanges');
+  assert.equal(instruments,2,family.id+' should show both illustrative pressure instruments');
   built.group.traverse(o=>{if(o.geometry){meshes++;const a=o.geometry.attributes.position.array;assert([...a].every(Number.isFinite),family.id+' invalid vertices');}});
   assert(meshes>10); assert(built.flowPath && built.flowPath.getLength()>0);
   for(let i=0;i<=30;i++) assert(built.flowPath.getPointAt(i/30).toArray().every(Number.isFinite));

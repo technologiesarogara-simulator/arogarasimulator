@@ -1362,6 +1362,12 @@ function initPump3D(container) {
   pump3D.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   pump3D.renderer.shadowMap.enabled = true;
   pump3D.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (THREE.ACESFilmicToneMapping) {
+    pump3D.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    pump3D.renderer.toneMappingExposure = 1.0;
+  }
+  if ('outputColorSpace' in pump3D.renderer && THREE.SRGBColorSpace) pump3D.renderer.outputColorSpace = THREE.SRGBColorSpace;
+  else if (THREE.sRGBEncoding) pump3D.renderer.outputEncoding = THREE.sRGBEncoding;
   container.appendChild(pump3D.renderer.domElement);
 
   pump3D.controls = new CustomOrbitControls(pump3D.camera, pump3D.renderer.domElement);
@@ -21695,7 +21701,7 @@ function updateGas3D() {
        (a re-calculation with a bigger flow can pick a bigger motor/nozzle
        on the very same family) is what keeps the 3D model from ever
        showing stale geometry after a live recalculation. */
-    var liveDimsKey = JSON.stringify([liveDims, panel.dutyReadout, panel.nozzles]);
+    var liveDimsKey = JSON.stringify([liveDims, panel.dutyReadout, panel.nozzles, panel.moc]);
     if (pumpLiveViewer3D.familyId === panel.familyId && pumpLiveViewer3D.dimsKey === liveDimsKey) return;
     if (window.AROPUMPOPERATING) { window.AROPUMPOPERATING.dispose(pumpLiveViewer3D.currentGroup); window.AROPUMPOPERATING.dispose(pumpLiveViewer3D.flowGroup); }
     if (pumpLiveViewer3D.currentGroup) pumpLiveViewer3D.scene.remove(pumpLiveViewer3D.currentGroup);
