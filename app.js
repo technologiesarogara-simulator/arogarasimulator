@@ -4628,7 +4628,7 @@ function runActualPumpCalculations(isApplyAction) {
               + (doubleSuction ? ', per eye, double suction' : '') + '). ' + NssV.text },
       { key: 'mcsf', clause: 'API 610 cl. 6.1.11', label: 'Minimum continuous stable flow', ok: true,
         detail: 'Estimated at ' + Math.round(mcsfFrac * 100) + ' % of rated = ' + fromSIDisplay('vol-flow', mcsfFlow, 1)
-              + ' m³/hr, from the suction specific speed. A screening figure — take the real MCSF from the pump curve, and provide a bypass if the process can turn down below it.' },
+              + ', from the suction specific speed. A screening figure — take the real MCSF from the pump curve, and provide a bypass if the process can turn down below it.' },
       { key: 'visc', clause: 'ANSI/HI 9.6.7', label: 'Viscous performance correction', ok: true,
         detail: (visc && visc.applies)
           ? 'ν = ' + nu_cSt.toFixed(1) + ' cSt. ' + visc.note + ' Efficiency corrected from '
@@ -4654,7 +4654,7 @@ function runActualPumpCalculations(isApplyAction) {
               + fromSIDisplay('power', stdMotorKw, 2) + ' at ' + motorLoading.toFixed(1) + ' % loading.' },
       { key: 'rated-bep', clause: 'API 610 cl. 6.1.4', label: 'Rated point relative to BEP',
         ok: !pumpCurve || (pumpCurve.ratedPctBep >= 80 && pumpCurve.ratedPctBep <= 110),
-        detail: pumpCurve
+        detail: predictCurve && pumpCurve
           ? 'Rated flow is set at ' + pumpCurve.ratedPctBep.toFixed(0) + ' % of best-efficiency flow ('
             + fromSIDisplay('vol-flow', pumpCurve.Qbep, 1) + '). The software screening band is 80–110 %; confirm vendor limits.'
             + (pumpCurve.ratedPctBep > 110 ? ' Above 110 % the pump runs to the right of BEP where NPSHr climbs and the curve flattens.'
@@ -4662,7 +4662,7 @@ function runActualPumpCalculations(isApplyAction) {
           : 'Curve prediction is off.' },
       { key: 'curve', clause: 'API 610 cl. 6.1.11', label: 'Curve shape and operating region',
         ok: !!(pumpCurve && porRegion && porRegion.ok),
-        detail: pumpCurve
+        detail: predictCurve && pumpCurve
           ? 'Predicted shut-off head is ' + ((pumpCurve.shutoff - 1) * 100).toFixed(0)
             + ' % above the rated head in the preliminary model; confirm the shape with vendor data.'
             + (opPoint ? ' The duty sits at ' + opPoint.pctBep.toFixed(0) + ' % of BEP: ' + porRegion.name + '.' : '')
@@ -4671,7 +4671,7 @@ function runActualPumpCalculations(isApplyAction) {
       { key: 'npshr-src', clause: 'API 610 cl. 6.1.6', label: 'NPSHr basis',
         ok: isFinite(npshr) && npshrSource !== 'predicted from Nss ' + Math.round(nssDesign),
         detail: 'NPSHr ' + fromSIDisplay('length-m', npshr, 2) + ' — ' + npshrSource + '.'
-          + (isFinite(predNpshr) ? ' Screening prediction at this duty is ' + fromSIDisplay('length-m', predNpshr, 2) + ' from Nss ' + Math.round(nssDesign) + '.' : '')
+          + (predictCurve && isFinite(predNpshr) ? ' Screening prediction at this duty is ' + fromSIDisplay('length-m', predNpshr, 2) + ' from Nss ' + Math.round(nssDesign) + '.' : '')
           + ' A predicted NPSHr is not a rating: confirm against the vendor curve before the margin is committed.' },
       { key: 'pipe', clause: 'ASME B36.10M', label: 'Nozzle bores', ok: true,
         detail: 'Suction NPS ' + sucNozzle.nps + ' (ID ' + fromSIDisplay('length-mm', sucNozzle.id, 1) + '), discharge NPS '
@@ -19823,7 +19823,7 @@ function updateGas3D() {
     var sucPress = pOut.pSucA !== undefined ? (pOut.pSucA - (pIn.pAtm || 1.01325)) : 0;
     var disPress = pOut.pDischG !== undefined ? pOut.pDischG : 0;
     var npsha = pOut.npsha || 0;
-    var npshr = pIn.npshr || 0;
+    var npshr = Number.isFinite(pIn.npshr) && pIn.npshr > 0 ? pIn.npshr : NaN;
     var cavOK = pOut.cavType === 'ok';
     var dischEl = pIn.zDisch || 0;
     var destP = pIn.destA || 0;
@@ -20083,7 +20083,7 @@ function updateGas3D() {
         { alt: [{ x: 215, y: sucPipeY + 14 }, { x: 215, y: sucPipeY - 96 }, { x: 232, y: gradeY + 16 }] });
 
     // NPSH / differential head summary — placed, so it sits near the drawing
-    BOX([{ t: 'NPSHa: ' + Lm(npsha, 2) + ' | NPSHr: ' + Lm(npshr, 2), size: 8, fill: '#475569' },
+    BOX([{ t: 'NPSHa: ' + Lm(npsha, 2) + ' | NPSHr: ' + (Number.isFinite(npshr) ? Lm(npshr, 2) : 'DATA REQUIRED'), size: 8, fill: '#475569' },
          { t: 'ΔH: ' + Lm(diffHead, 2) + ' | ΔP: ' + Pb(pumpDp, 3), bold: true, size: 8, fill: '#4338ca' },
          { t: 'Dest. P: ' + Pg(destP, 2) + window.pressureBasisMark('(g)'), size: 7, fill: '#475569' },
          { t: cavOK ? 'NPSH MARGIN MET — VERIFY' : '⚠ REVIEW SUCTION / NPSH', bold: true, size: 7.5, fill: cavOK ? '#16a34a' : '#dc2626' }],
@@ -22278,7 +22278,7 @@ function fitPumpLiveCameraToModel() {
       + row('Static Head (Hs)', f(pOut.Hs || 0, 'length-m', 2) + ' = LLL(' + f(pIn.lll || 0, 'length-m', 1) + ') - CL(' + f(pIn.zPump || 0, 'length-m', 2) + ')', '#2563eb')
       + row('Diff Head', f(pOut.diffHeadCal, 'length-m', 2), '#1e40af')
       + row('Diff Pressure', f(pOut.pumpDp || 0, 'press-drop', 4), '#1e40af')
-      + row('NPSHa / NPSHr', f(pOut.npsha, 'length-m', 2) + ' / ' + f(pIn.npshr || 0, 'length-m', 2), cavColor)
+      + row('NPSHa / NPSHr', f(pOut.npsha, 'length-m', 2) + ' / ' + (Number.isFinite(pIn.npshr) && pIn.npshr > 0 ? f(pIn.npshr, 'length-m', 2) : 'DATA REQUIRED'), cavColor)
       + row('Cavitation', pOut.cavText, cavColor)
       + row('BHP', f(pOut.bhp, 'power', 2))
       + row('Motor Selected', f(pOut.stdMotorKw || 0, 'power', 2))
