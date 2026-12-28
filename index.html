@@ -3347,6 +3347,7 @@ body.light-theme .pump-mini-card {
                                 </div>
                             </div>
 
+                            <div class="input-cell pump-cell" style="flex-basis:100%"><label for="pump-eff-basis">Pump efficiency basis</label><select id="pump-eff-basis" class="form-control pump-input"><option value="service">Actual liquid duty efficiency (no correction)</option><option value="water">Water-curve efficiency (estimate viscous correction)</option></select><small>Use actual liquid efficiency when supplied. Water-curve correction is a preliminary rotodynamic estimate requiring vendor verification.</small></div>
                             <!-- Motor Efficiency Table -->
                             <div class="eff-dark-card" style="flex: 1; min-width: 220px; border: 1px solid var(--border-muted); border-radius: 4px; background: #050d05; overflow: hidden; display: flex; flex-direction: column;">
                                 <div style="background: #0a1a0a; border-bottom: 2px solid var(--border-muted); padding: 6px; text-align: center; color: var(--color-saffron); font-family: var(--font-mono); font-size: 10px; font-weight: bold; letter-spacing: 0.05em;">MOTOR EFFICIENCY REFERENCE</div>
@@ -3464,6 +3465,7 @@ body.light-theme .pump-mini-card {
                     <p>For parallel paths, prefix each row with its branch name: A, length, ID, roughness, K. Repeat the branch name for segments in series within that branch. Enter two or more branches per side; common pipe must be included separately outside this model. Nodes are assumed at equal elevation.</p>
                     <label for="pump-series-suc">Suction segments</label><textarea id="pump-series-suc" class="form-control pump-input" rows="3" placeholder="15, 100, 0.045, 2.5"></textarea>
                     <label for="pump-series-dis">Discharge segments</label><textarea id="pump-series-dis" class="form-control pump-input" rows="3" placeholder="60, 80, 0.045, 5"></textarea>
+                    <label for="pump-equipment-dp">Additional discharge equipment pressure loss at duty (bar)</label><input id="pump-equipment-dp" class="form-control pump-input" type="number" min="0" step="any" value="0"><small>Exclude losses already included in piping or fitting losses. The specified pressure loss is held constant for the system curve; verify its flow dependence with the equipment vendor.</small>
                     <div id="pump-series-result" style="font-size:11px;line-height:1.5;"></div>
                     <p>These inputs calculate losses only and do not generate a physical piping route in the drawing or 3D model. Different branch elevations, reducer pressure recovery and individual equipment losses require separate engineering review. Include fitting K using each segment’s velocity.</p>
                   </div>

@@ -3802,8 +3802,11 @@ function runActualPumpCalculations(isApplyAction) {
     var n = Number(raw);
     return !Number.isFinite(n) || n <= 0 || n > 100;
   });
-  if (invalidEffOverride) {
-    var effMessage = 'Pump and motor efficiencies must be greater than 0% and at most 100%. Correct the entered efficiency before calculating.';
+  const equipmentLossInput = document.getElementById('pump-equipment-dp');
+  const equipmentLossValue = equipmentLossInput ? equipmentLossInput.value.trim() : '0';
+  const invalidEquipmentLoss = equipmentLossValue === '' || !Number.isFinite(Number(equipmentLossValue)) || Number(equipmentLossValue) < 0;
+  if (invalidEffOverride || invalidEquipmentLoss) {
+    var effMessage = invalidEquipmentLoss ? 'Enter a non-negative discharge equipment pressure loss in bar.' : 'Pump and motor efficiencies must be greater than 0% and at most 100%. Correct the entered efficiency before calculating.';
     var effError = document.getElementById('pump-eff-validation');
     if (effError) { effError.textContent = effMessage; effError.style.display = 'block'; }
     if (window.state && window.state.pump) { window.state.pump.calculated = false; window.state.pump.results = null; }
@@ -4106,6 +4109,12 @@ function runActualPumpCalculations(isApplyAction) {
     var networkInfo=document.getElementById('pump-series-result');
     if(networkInfo) networkInfo.textContent = ss.valid && ds.valid ? (parallelNetwork ? 'Parallel-path' : 'Series') + ' losses in use: suction '+ss.dp_bar.toFixed(4)+' bar; discharge '+ds.dp_bar.toFixed(4)+' bar. ' + ((ss.segments.concat(ds.segments).some(function(s){return s.transition;})) ? 'Transition flow: friction estimate is uncertain.' : 'Review fitting K and equipment losses.') : 'DATA REQUIRED: '+(!ss.valid ? 'Suction: '+ss.reason+' ' : '')+(!ds.valid ? 'Discharge: '+ds.reason : '');
   } else { var networkInfoOff=document.getElementById('pump-series-result'); if(networkInfoOff) networkInfoOff.textContent='Series losses are not in use.'; }
+  // Additional equipment pressure loss is entered separately in bar.
+  const dischargePipeDp = dischDp;
+  const equipmentDpField = document.getElementById('pump-equipment-dp');
+  const equipmentDpRaw = equipmentDpField ? equipmentDpField.value.trim() : '0';
+  const equipmentDp = equipmentDpRaw !== '' && Number.isFinite(Number(equipmentDpRaw)) && Number(equipmentDpRaw) >= 0 ? Number(equipmentDpRaw) : NaN;
+  dischDp += equipmentDp;
   (function () {
     var show = function (side, L, used) {
       var el = document.getElementById(side + '-line-out'); if (!el) return;
@@ -4324,7 +4333,7 @@ function runActualPumpCalculations(isApplyAction) {
     const npsha      = hSuc + sucVelHead - pVapM;
     const npshMargin = npsha - npshr;
     const vpSafetyMargin = hSuc - pVapM;
-    const npshRatio  = npshr > 0 ? npsha / npshr : 0;
+    const npshRatio  = npshr > 0 ? npsha / npshr : NaN;
 
     let npshRatioStatus = "";
     if (!isFinite(npsha)) npshRatioStatus = "DATA REQUIRED - VAPOUR PRESSURE AND SUCTION BASIS";
@@ -4416,7 +4425,7 @@ function runActualPumpCalculations(isApplyAction) {
     var predNpshr = NaN, predEff = NaN, pumpCurve = null, opPoint = null, porRegion = null;
     // Static system head is the difference in destination/source pressure
     // heads plus the difference in liquid levels, independent of pipe losses.
-    var Hstat = (destA - vesselPressG) * 1e5 / (rho * g) + zDisch - lll;
+    var Hstat = (destA - vesselPressG) * 1e5 / (rho * g) + zDisch - lll + equipmentDp * 1e5 / (rho * g);
     if (CURVE && designVolFlow > 0) {
       var NsForCurve = STD ? STD.specificSpeed(pumpSpeedRpm, designVolFlow, diffHeadCal, pumpStages) : NaN;
       predNpshr = predNpshrEarly;
@@ -4488,7 +4497,9 @@ function runActualPumpCalculations(isApplyAction) {
        flow factors are reported so the enquiry can be written on the
        water-equivalent duty the vendor will quote against. */
     const nu_cSt = STD ? STD.cSt(mu, rho) : NaN;
-    const visc = STD ? STD.viscousCorrection(nu_cSt, designVolFlow, diffHeadCal, pumpSpeedRpm, pumpStages) : null;
+    const effBasis = ((document.getElementById('pump-eff-basis') || {}).value === 'water') ? 'water' : 'service';
+    const viscEstimate = STD ? STD.viscousCorrection(nu_cSt, designVolFlow, diffHeadCal, pumpSpeedRpm, pumpStages) : null;
+    const visc = effBasis === 'water' ? viscEstimate : (viscEstimate ? Object.assign({}, viscEstimate, {applies:false, note:'Entered efficiency is for the actual liquid; no water-curve correction applied.'}) : null);
     const pumpEffWater = pumpEff;
     const pumpEffVisc = (visc && visc.applies) ? pumpEff * visc.CE : pumpEff;
     const eqWaterQ = (visc && visc.applies) ? designVolFlow / visc.CQ : designVolFlow;
@@ -4848,7 +4859,7 @@ function runActualPumpCalculations(isApplyAction) {
       normalVolFlow: volFlowM3hr,
       vesselPressG, vesselPressA, pAtm, zVessel, lll, lllPercent, vesselHeight, zPump,
       sucDp, npshr, npshMarginLimit,
-      destA, zDisch, dischDp, shutoffMargin,
+      destA, zDisch, dischDp, dischargePipeDp, equipmentDp, effBasis, shutoffMargin,
       pumpEff, motorEff, motorSf, targetSucVel, targetDisVel,
       sucSourceType: tankMode, tankMode, tankModeLabel: pumpTankModeLabel(tankMode), density: rho
     };
@@ -4874,7 +4885,7 @@ function runActualPumpCalculations(isApplyAction) {
       curveShutoff: pumpCurve ? pumpCurve.shutoff : NaN,
       opQ: opPoint ? opPoint.Q : NaN, opH: opPoint ? opPoint.H : NaN,
       opPctBep: opPoint ? opPoint.pctBep : NaN, opRegion: porRegion ? porRegion.name : '',
-      curvePoints: pumpCurve ? (function () {
+      curvePoints: predictCurve && pumpCurve ? (function () {
         var pts = [];
         for (var xi = 0; xi <= 26; xi++) {
           var Qx = (xi / 20) * designVolFlow;
@@ -4923,8 +4934,8 @@ function runActualPumpCalculations(isApplyAction) {
 
     // UI OUTPUT BINDINGS
     const setTxt = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
-    const setVal = (id, val, ut, dp) => { if (typeof window.setOutputValue === 'function') window.setOutputValue(id, val, ut, dp); };
-    const fmt    = (val, ut, dp) => { if (typeof window.formatUnit === 'function') return window.formatUnit(val, ut, dp); return { value: val.toFixed(dp || 2), symbol: '' }; };
+    const setVal = (id, val, ut, dp) => { if (!Number.isFinite(val)) { setTxt(id, '—'); return; } if (typeof window.setOutputValue === 'function') window.setOutputValue(id, val, ut, dp); };
+    const fmt    = (val, ut, dp) => { if (!Number.isFinite(val)) return {value:'—', symbol: typeof window.formatUnit === 'function' ? window.formatUnit(0, ut, dp).symbol : ''}; if (typeof window.formatUnit === 'function') return window.formatUnit(val, ut, dp); return { value: val.toFixed(dp || 2), symbol: '' }; };
 
     // Identification
     setTxt("out-pump-tag", pumpTag);
@@ -4942,7 +4953,7 @@ function runActualPumpCalculations(isApplyAction) {
     setVal("out-pump-npshr-val", npshr, "length-m", 2);
     setVal("out-pump-npsh-margin", npshMargin, "length-m", 4);
     setVal("out-pump-vp-margin", vpSafetyMargin, "length-m", 4);
-    setTxt("out-pump-npsh-ratio", npshRatio.toFixed(4)); // dimensionless
+    setTxt("out-pump-npsh-ratio", isFinite(npshRatio) ? npshRatio.toFixed(4) : '—'); // dimensionless
     setTxt("out-pump-npsh-ratio-status", npshRatioStatus);
 
     const outCavStatus = document.getElementById("out-pump-cavitation-status");
@@ -4955,7 +4966,7 @@ function runActualPumpCalculations(isApplyAction) {
     setVal("out-pump-npsha-display", npsha, "length-m", 2);
     setVal("out-pump-npshr-display", npshr, "length-m", 2);
     setVal("out-pump-margin-display", npshMargin, "length-m", 2);
-    setTxt("out-pump-ratio-display", npshRatio.toFixed(2));
+    setTxt("out-pump-ratio-display", isFinite(npshRatio) ? npshRatio.toFixed(2) : '—');
     setTxt("out-pump-ratio-status-display", npshRatioStatus);
     const cavDisp = document.getElementById("out-pump-cavitation-display");
     if (cavDisp) {
@@ -4978,7 +4989,7 @@ function runActualPumpCalculations(isApplyAction) {
     // Power
     setVal("out-pump-design-flow", designVolFlow, "vol-flow", 4);
     setVal("out-pump-hyd-power", hydPower, "power", 4);
-    setTxt("out-pump-eff-out", pumpEff.toFixed(1));
+    setTxt("out-pump-eff-out", pumpEffVisc.toFixed(1));
     setVal("out-pump-bhp", bhp, "power", 4);
     setTxt("out-pump-meff-out", motorEff.toFixed(1));
     setVal("out-pump-mhp", mhp, "power", 4);
@@ -5179,7 +5190,7 @@ function runActualPumpCalculations(isApplyAction) {
         : null;
       renderPumpLivePanel(
         (typeof familySelectionResult !== 'undefined') ? familySelectionResult : null,
-        { sourceType:sucSourceType, Q_m3h: designVolFlow, H_m: diffHeadCal, dischargePressureBarG: pDischG, dischargeElevationM: zDisch, fluidLabel: fluidName, motorKw: stdMotorKw, suctionPressureBarA: pSucA, pumpElevationM: zPump, temperatureC: tempMaxC, densityKgM3: rho, viscosityCp: mu, hydraulicKw: hydPower, shaftKw: bhp, speedRpm: pumpSpeedRpm, npshaM: npsha, npshrM: npshr, suctionLineLossBar: sucDp, dischargeLineLossBar: dischDp, suctionFittingsK: sucLine ? sucLine.K : null, dischargeFittingsK: disLine ? disLine.K : null },
+        { sourceType:sucSourceType, Q_m3h: designVolFlow, H_m: diffHeadCal, dischargePressureBarG: pDischG, dischargeElevationM: zDisch, fluidLabel: fluidName, motorKw: stdMotorKw, suctionPressureBarA: pSucA, pumpElevationM: zPump, temperatureC: tempMaxC, densityKgM3: rho, viscosityCp: mu, hydraulicKw: hydPower, shaftKw: bhp, speedRpm: pumpSpeedRpm, npshaM: npsha, npshrM: npshr, suctionLineLossBar: sucDp, dischargeLineLossBar: dischDp, suctionFittingsK: !seriesNetwork && lineCalcOn('suc') && sucLine ? sucLine.K : null, dischargeFittingsK: !seriesNetwork && lineCalcOn('dis') && disLine ? disLine.K : null },
         {
           suction: nozzleLabel(checkSucNozzleObj), discharge: nozzleLabel(checkDisNozzleObj),
           // Real bore IDs (mm) already sized above — read by the 3D viewer
@@ -5301,7 +5312,7 @@ function runActualPumpCalculations(isApplyAction) {
         if (bannerMsg) bannerMsg.textContent = "NPSH MARGIN MET - VERIFY VENDOR AND SERVICE CONDITIONS. NPSHa: " + fmtNpsha.value + " " + fmtNpsha.symbol + " | Motor: " + fromSIDisplay("power", stdMotorKw, 2);
       } else if (cavType === "warn") {
         statusBanner.classList.add("banner-amber");
-        if (bannerMsg) bannerMsg.textContent = "WARNING - NPSH MARGIN BELOW LIMIT. Margin: " + fmtMarginV.value + " " + fmtMarginV.symbol;
+        if (bannerMsg) bannerMsg.textContent = (!isFinite(npshr) || npshr <= 0 || !isFinite(npsha)) ? cavText + ". Vendor NPSHr and a valid suction basis are needed to assess margin." : "WARNING - NPSH MARGIN BELOW LIMIT. Margin: " + fmtMarginV.value + " " + fmtMarginV.symbol;
       } else if (suctionNonPhysical || (isFinite(pVapBarA) && pSucA <= pVapBarA)) {
         statusBanner.classList.add("banner-red");
         if (bannerMsg) bannerMsg.textContent = cavText + ". Diagnostic calculation only; review suction conditions.";
@@ -5382,7 +5393,7 @@ function runActualPumpCalculations(isApplyAction) {
     setTxt("lbl-npsha", formattedNpsha2.value + " " + formattedNpsha2.symbol);
 
     // NPSH gauge bar (legacy)
-    const maxVal = Math.max(npshr * 2.5, npsha * 1.2, 5.0);
+    const maxVal = Math.max(isFinite(npshr) ? npshr * 2.5 : 0, isFinite(npsha) ? npsha * 1.2 : 0, 5.0);
     const npshaPercent = Math.min((npsha / maxVal) * 100, 100);
     const gaugeBar = document.getElementById("gauge-bar");
     if (gaugeBar) {
@@ -5393,9 +5404,9 @@ function runActualPumpCalculations(isApplyAction) {
       else gaugeBar.classList.add("bg-red");
     }
     const markerNpshr = document.getElementById("gauge-marker-npshr");
-    if (markerNpshr) { markerNpshr.style.display = ""; markerNpshr.style.left = Math.min((npshr / maxVal) * 100, 100) + "%"; }
+    if (markerNpshr) { markerNpshr.style.display = isFinite(npshr) && npshr > 0 ? "" : "none"; markerNpshr.style.left = Math.min((npshr / maxVal) * 100, 100) + "%"; }
     const markerMargin = document.getElementById("gauge-marker-margin");
-    if (markerMargin) { markerMargin.style.display = ""; markerMargin.style.left = Math.min(((npshr + npshMarginLimit) / maxVal) * 100, 100) + "%"; }
+    if (markerMargin) { markerMargin.style.display = isFinite(npshr) && npshr > 0 ? "" : "none"; markerMargin.style.left = Math.min(((npshr + npshMarginLimit) / maxVal) * 100, 100) + "%"; }
 
     /* The gauge ends were printed as a fixed "0m" and "15m" while the bar was
        actually scaled to max(2.5·NPSHr, 1.2·NPSHa, 5). The scale therefore
@@ -5901,7 +5912,13 @@ function drawPumpCavitationCharts(i, r) {
   const dischargeHead = Number(r.pDischA) * 100000 / (rho * g);
   const margin = Number(r.npshMargin);
   const npshr = Number(i.npshr || r.npshr);
-  if (![rho, qd, tankHead, hf, hv, flangeHead, dischargeHead, margin, npshr].every(isFinite) || qd <= 0) return;
+  if (![rho, qd, tankHead, hf, hv, flangeHead, dischargeHead, margin, npshr].every(isFinite) || npshr <= 0 || qd <= 0) {
+    if (pumpPressureProfileChart) { pumpPressureProfileChart.destroy(); pumpPressureProfileChart = null; }
+    if (pumpNpshCapacityChart) { pumpNpshCapacityChart.destroy(); pumpNpshCapacityChart = null; }
+    if (pressureNote) pressureNote.textContent = 'Pressure profile unavailable until the suction basis and vendor NPSHr are provided.';
+    if (capacityNote) capacityNote.textContent = 'NPSH comparison unavailable: enter vendor NPSHr and a valid suction basis.';
+    return;
+  }
 
   const valueLabels = {
     id: 'aroPumpValueLabels',
