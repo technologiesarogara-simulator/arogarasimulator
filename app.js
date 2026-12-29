@@ -1313,6 +1313,7 @@ function init3DEnvironments() {
     if (pumpContainer) initPump3D(pumpContainer);
   } catch (err) {
     console.error("Error initializing Pump 3D visualization:", err);
+    showPumpLoopFallback(document.getElementById('pump-3d-container'));
   }
 
   try {
@@ -1322,6 +1323,26 @@ function init3DEnvironments() {
     console.error("Error initializing Line 3D visualization:", err);
   }
 
+}
+
+function showPumpLoopFallback(container) {
+  if (!container) return;
+  if (pump3D.animationId != null) cancelAnimationFrame(pump3D.animationId);
+  if (pump3D.controls && pump3D.controls.dispose) pump3D.controls.dispose();
+  if (pump3D.renderer && pump3D.renderer.dispose) pump3D.renderer.dispose();
+  pump3D.animationId = null; pump3D.controls = null; pump3D.renderer = null; pump3D.scene = null;
+  container.replaceChildren();
+  var notice = document.createElement('div');
+  notice.setAttribute('role', 'status');
+  notice.style.cssText = 'padding:16px;color:var(--text-main);line-height:1.5;';
+  notice.textContent = 'Pump loop 3D unavailable. The calculation and 2D drawing remain separate. Retry 3D after graphics are available.';
+  var retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'RETRY 3D';
+  retry.style.cssText = 'display:block;margin-top:10px;';
+  retry.addEventListener('click', function () {
+    try { initPump3D(container); if (typeof updatePump3DFromResults === 'function') updatePump3DFromResults(); }
+    catch (error) { console.warn('Pump loop 3D retry failed:', error); showPumpLoopFallback(container); }
+  });
+  notice.appendChild(retry); container.appendChild(notice);
 }
 
 // Helper: create a pipe segment (cylinder between two Y-positions or along an axis)
@@ -5922,10 +5943,11 @@ function drawPumpCavitationCharts(i, r) {
   const dischargeHead = Number(r.pDischA) * 100000 / (rho * g);
   const margin = Number(r.npshMargin);
   const npshr = Number(i.npshr || r.npshr);
-  if (![rho, qd, tankHead, hf, hv, flangeHead, dischargeHead, margin, npshr].every(isFinite) || npshr <= 0 || qd <= 0) {
+  if (i.vesselPressA == null || r.pVapM == null || r.pSucA == null || r.pDischA == null ||
+      ![rho, tankHead, hv, flangeHead, dischargeHead].every(isFinite) || rho <= 0) {
     if (pumpPressureProfileChart) { pumpPressureProfileChart.destroy(); pumpPressureProfileChart = null; }
     if (pumpNpshCapacityChart) { pumpNpshCapacityChart.destroy(); pumpNpshCapacityChart = null; }
-    if (pressureNote) pressureNote.textContent = 'Pressure profile unavailable until the suction basis and vendor NPSHr are provided.';
+    if (pressureNote) pressureNote.textContent = 'Pressure points unavailable until a valid pressure and fluid-density basis is provided.';
     if (capacityNote) capacityNote.textContent = 'NPSH comparison unavailable: enter vendor NPSHr and a valid suction basis.';
     return;
   }
@@ -5962,7 +5984,7 @@ function drawPumpCavitationCharts(i, r) {
     pumpPressureProfileChart = window.pumpPressureProfileChart = new Chart(pressureCanvas.getContext('2d'), {
       type: 'line', plugins: [valueLabels],
       data: { labels: labels, datasets: [
-        { label: 'Absolute pressure head', data: profile, valueLabels: true, valueFormatter: headAndBar, borderColor: cavitating ? '#ef4444' : '#38bdf8', backgroundColor: cavitating ? 'rgba(239,68,68,.12)' : 'rgba(56,189,248,.10)', borderWidth: 2.5, pointRadius: 5, pointBackgroundColor: cavitating ? '#ef4444' : '#38bdf8', tension: .28, fill: true },
+        { label: 'Calculated static pressure points', data: profile, valueLabels: true, valueFormatter: headAndBar, borderColor: cavitating ? '#ef4444' : '#38bdf8', pointRadius: 5, pointBackgroundColor: cavitating ? '#ef4444' : '#38bdf8', showLine: false, fill: false },
         { label: 'Vapour pressure — ' + hv.toFixed(3) + ' m / ' + Number(r.pVapBarA).toFixed(4) + ' bar a', data: vapour, borderColor: '#f59e0b', borderWidth: 2, borderDash: [6, 4], pointRadius: 0, tension: 0 }
       ]},
       options: { responsive: true, maintainAspectRatio: false, animation: { duration: 650 },
@@ -5973,9 +5995,14 @@ function drawPumpCavitationCharts(i, r) {
     if (pressureNote) pressureNote.textContent = (cavitating
       ? 'Suction flange static pressure is at or below vapour pressure; review the liquid operating basis. '
       : 'Suction flange static pressure is above vapour pressure; cavitation is not ruled out. ')
-      + 'The plotted flange values are static pressure heads. A negative absolute value is a diagnostic of infeasible inputs. Internal pump pressure is not calculated; use manufacturer NPSH3 and an applicable margin criterion.';
+      + 'Points show calculated static pressure heads at the surface and pump flanges; pressure between them is not calculated. A negative absolute value is a diagnostic of infeasible inputs. Use manufacturer NPSH3 and an applicable margin criterion.';
   }
 
+  if (![qd, hf, margin, npshr, Number(r.Hs), Number(r.npsha)].every(isFinite) || npshr <= 0 || qd <= 0) {
+    if (pumpNpshCapacityChart) { pumpNpshCapacityChart.destroy(); pumpNpshCapacityChart = null; }
+    if (capacityNote) capacityNote.textContent = 'NPSH comparison unavailable: enter vendor NPSHr and a valid suction basis.';
+    return;
+  }
   if (capacityCanvas) {
     if (pumpNpshCapacityChart) { try { pumpNpshCapacityChart.destroy(); } catch (e) {} }
     const fixedHead = tankHead + Number(r.Hs) - hv;
@@ -6240,7 +6267,7 @@ function renderPumpDecisionSummary(result) {
   var compareHtml = candidates.map(function (f, i) {
     var why = (f.reasons || []).slice(0, 2).join(' ');
     return '<tr><td style="padding:5px 7px;border-bottom:1px dashed var(--border-muted);font-weight:700;">' + (i === 0 ? '&#10003; ' : '') + esc(f.name) + '</td>'
-      + '<td style="padding:5px 7px;border-bottom:1px dashed var(--border-muted);text-align:right;">' + esc(f.score) + '</td>'
+      + '<td style="padding:5px 7px;border-bottom:1px dashed var(--border-muted);">' + (result.selectionBlocked ? 'DUTY INFEASIBLE' : 'REVIEW') + '</td>'
       + '<td style="padding:5px 7px;border-bottom:1px dashed var(--border-muted);color:#cbd5e1;">' + esc(why || f.application || '') + '</td></tr>';
   }).join('') || '<tr><td colspan="3" style="padding:7px;">No commercially practical family remains for the entered source condition.</td></tr>';
   var alternative = advisor.liftDuty
@@ -6257,8 +6284,8 @@ function renderPumpDecisionSummary(result) {
     + '<div><b style="color:#fff;font-size:13px;">' + (result.selectionBlocked ? 'ILLUSTRATIVE CANDIDATE — NOT A RECOMMENDATION: ' : 'SCREENING CANDIDATE: ') + esc(top.name) + '</b><br><span style="color:#94a3b8;">' + esc(top.application || top.note || '') + '</span></div>'
     + '<span style="padding:4px 7px;border:1px solid ' + commercialColor + ';border-radius:999px;color:' + commercialColor + ';font-size:9px;font-weight:800;">' + commercial + '</span></div>'
     + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px;margin-bottom:12px;">' + serviceHtml + '</div>'
-    + '<div style="font-weight:800;color:#f8fafc;margin-bottom:5px;">SUITABLE FAMILY COMPARISON — WHY THIS PUMP LEADS</div>'
-    + '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:9.5px;"><thead><tr style="color:#94a3b8;"><th style="text-align:left;padding:4px 7px;">FAMILY</th><th style="text-align:right;padding:4px 7px;">SCORE</th><th style="text-align:left;padding:4px 7px;">DUTY BASIS</th></tr></thead><tbody>' + compareHtml + '</tbody></table></div>'
+    + '<div style="font-weight:800;color:#f8fafc;margin-bottom:5px;">PRELIMINARY FAMILY COMPARISON — VENDOR REVIEW REQUIRED</div>'
+    + '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:9.5px;"><thead><tr style="color:#94a3b8;"><th style="text-align:left;padding:4px 7px;">FAMILY</th><th style="text-align:left;padding:4px 7px;">STATUS</th><th style="text-align:left;padding:4px 7px;">DUTY BASIS</th></tr></thead><tbody>' + compareHtml + '</tbody></table></div>'
     + '<div style="margin-top:10px;padding:8px 10px;border-left:2px solid ' + commercialColor + ';background:rgba(15,23,42,.36);"><b style="color:' + commercialColor + ';">COMMERCIAL VALIDATION:</b> '
     + esc(blockers.length ? blockers.join(' ') : 'Duty is within this family’s screening envelope. Confirm vendor curve, casing pressure rating, motor selection, seal plan and nozzle rating before purchase.')
     + '<br><span style="color:#cbd5e1;"><b>Alternative design:</b> ' + esc(alternative) + '</span></div>';
@@ -6322,7 +6349,8 @@ function renderPumpFamilySelection(result) {
   }
   renderPumpFamilySelection._last = result;
   renderPumpDecisionSummary(result);
-  note.innerHTML = '<b style="color:#c4b5fd;">VISCOSITY — ' + esc(result.viscosity.band.toUpperCase()) + '</b> · ' + esc(result.viscosity.guidance);
+  note.innerHTML = '<b style="color:#c4b5fd;">VISCOSITY — ' + esc(result.viscosity.band.toUpperCase()) + '</b> · ' + esc(result.viscosity.guidance)
+    + '<div style="margin-top:6px;">Candidate ordering uses a heuristic comparison of typical family envelopes. REVIEW means the specific pump, curve, operating limits and materials have not been verified with the manufacturer.</div>';
 
   var chosenFamId = pumpDecisionState.override.family || result.top.id;
   var chosen = result.ranked.filter(function (f) { return f.id === chosenFamId; })[0] || result.top;
@@ -6352,12 +6380,12 @@ function renderPumpFamilySelection(result) {
     var isChosen = f.id === chosenFamId;
     var c = pumpFamilyVerdictColor(f.verdict);
     return '<button type="button" aria-pressed="' + isChosen + '" data-flow-pick data-decision="family" data-pick-id="' + esc(f.id) + '" data-pick-label="' + esc(f.id) + '"'
-      + ' title="' + esc(f.name) + ' — click to see why it scored ' + f.score + '" style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;'
+      + ' title="' + esc(f.name) + ' — view preliminary screening details" style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;'
       + 'border:1px solid ' + (isChosen ? c : 'var(--border-muted)') + ';border-radius:999px;cursor:pointer;margin:0 5px 5px 0;'
       + 'background:' + (isChosen ? c + '22' : 'transparent') + ';font-family:var(--font-mono);font-size:9.5px;">'
       + '<span style="width:6px;height:6px;border-radius:50%;background:' + c + ';flex:none;"></span>'
       + '<span style="color:' + (isChosen ? 'var(--text-header)' : 'var(--text-main)') + ';font-weight:' + (isChosen ? '800' : '600') + ';">' + esc(f._decisionFamily) + ': ' + esc(f.name) + '</span>'
-      + '<span style="color:var(--text-muted);">' + f.score + '</span>'
+      + '<span style="color:var(--text-muted);">' + (result.selectionBlocked ? 'DUTY INFEASIBLE' : 'REVIEW') + '</span>'
       + '</button>';
   }).join('');
 
@@ -6398,7 +6426,7 @@ function renderPumpFamilySelection(result) {
     var comparisonRows = advisor.assessed.filter(function (a) { return a.eligible; }).slice(0, 5).map(function (a, i) {
       var reasons = (a.family.reasons || []).slice(0, 2).join(' ');
       return '<tr><td style="padding:4px 7px;border-bottom:1px dashed var(--border-muted);font-weight:700;">' + (i === 0 ? '&#10003; ' : '') + esc(a.family.name) + '</td>'
-        + '<td style="padding:4px 7px;border-bottom:1px dashed var(--border-muted);text-align:right;">' + esc(a.family.score) + '</td>'
+        + '<td style="padding:4px 7px;border-bottom:1px dashed var(--border-muted);">' + (result.selectionBlocked ? 'DUTY INFEASIBLE' : 'REVIEW') + '</td>'
         + '<td style="padding:4px 7px;border-bottom:1px dashed var(--border-muted);color:var(--text-muted);">' + esc(reasons || a.family.application || '') + '</td></tr>';
     }).join('');
     var alternative = advisor.liftDuty
@@ -6409,7 +6437,7 @@ function renderPumpFamilySelection(result) {
       + '<div style="color:var(--text-main);margin-bottom:4px;">' + esc(advisor.headline) + '</div>'
       + '<div style="color:var(--text-muted);line-height:1.45;margin-bottom:7px;">' + esc(advisor.guidance) + '</div>'
       + '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:9.5px;"><thead><tr style="color:var(--text-muted);"><th style="text-align:left;padding:3px 7px;">FAMILY</th><th style="text-align:left;padding:3px 7px;">SOURCE FIT</th><th style="text-align:left;padding:3px 7px;">INSTALLATION BASIS</th></tr></thead><tbody>' + advisorRows + '</tbody></table></div>'
-      + '<div style="font-weight:800;color:var(--text-header);margin:10px 0 4px;">PRACTICAL COMPARISON — WHY THE TOP PICK LEADS</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:9.5px;"><thead><tr style="color:var(--text-muted);"><th style="text-align:left;padding:3px 7px;">POSSIBLE FAMILY</th><th style="text-align:right;padding:3px 7px;">SCORE</th><th style="text-align:left;padding:3px 7px;">DUTY ADVANTAGE</th></tr></thead><tbody>' + comparisonRows + '</tbody></table></div>'
+      + '<div style="font-weight:800;color:var(--text-header);margin:10px 0 4px;">PRELIMINARY FAMILY COMPARISON</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:9.5px;"><thead><tr style="color:var(--text-muted);"><th style="text-align:left;padding:3px 7px;">POSSIBLE FAMILY</th><th style="text-align:left;padding:3px 7px;">STATUS</th><th style="text-align:left;padding:3px 7px;">DUTY BASIS</th></tr></thead><tbody>' + comparisonRows + '</tbody></table></div>'
       + '<div style="margin-top:8px;padding:7px;border-left:2px solid #f59e0b;color:var(--text-muted);line-height:1.45;"><b style="color:#fbbf24;">DESIGN ALTERNATIVE:</b> ' + esc(alternative) + '</div></div>';
   }
 
@@ -6516,6 +6544,42 @@ function placeSelectedPumpInIndustrialTab(attempt) {
     }
   }, false);
 }
+// A graphics failure must not abort publication of the hydraulic results.
+var pumpFallbackDisposers = new WeakMap();
+function updatePumpLiveViewerSafely(panel, host) {
+  if (!host || !window.updatePumpLiveViewer3D) return;
+  var previousFallback = pumpFallbackDisposers.get(host);
+  if (previousFallback) {
+    try { previousFallback(); } catch (cleanupError) { console.warn('Pump fallback cleanup unavailable:', cleanupError); }
+    pumpFallbackDisposers.delete(host);
+  }
+  try {
+    window.updatePumpLiveViewer3D(panel, host);
+  } catch (err) {
+    console.warn('Pump 3D visualization unavailable:', err);
+    host.replaceChildren();
+    var notice = document.createElement('div');
+    notice.setAttribute('role', 'status');
+    notice.style.cssText = 'padding:20px;line-height:1.5;color:var(--text-main);background:var(--bg-card);';
+    notice.textContent = '3D visualization unavailable. Retry 3D or use the 2D schematic. A station profile requires an explicitly solved route.';
+    var retry = document.createElement('button');
+    retry.type = 'button'; retry.textContent = 'RETRY 3D';
+    retry.style.cssText = 'display:block;margin-top:12px;';
+    retry.addEventListener('click', function () { updatePumpLiveViewerSafely(panel, host); });
+    notice.appendChild(retry); host.appendChild(notice);
+    // The supplied 2D fallback never invents intermediate pressure stations.
+    // Loss-only pipe entries do not define an elevation-resolved route.
+    var profileHost = document.createElement('div');
+    host.appendChild(profileHost);
+    import('./lib/arogara-pump-visual-core.mjs?v=20261229-1').then(function (core) {
+      if (!profileHost.isConnected) return;
+      pumpFallbackDisposers.set(host, core.drawAnalyticalFallback(profileHost, {}, { reason: '3D unavailable' }));
+    }).catch(function (fallbackError) { console.warn('Pump 2D fallback unavailable:', fallbackError); });
+    try { if (window.AROPUMPOPERATING) window.AROPUMPOPERATING.readout(panel, host); }
+    catch (readoutError) { console.warn('Pump operating readout unavailable:', readoutError); }
+  }
+}
+
 function renderPumpLivePanel(result, duty, nozzles, moc, sealPlan) {
   var titleBox = document.getElementById('pump-livepanel-title');
   var threeDBox = document.getElementById('pump-livepanel-3d');
@@ -6527,7 +6591,7 @@ function renderPumpLivePanel(result, duty, nozzles, moc, sealPlan) {
     var msg = (result && result.reason) || 'Run the pump hydraulic calculation to see the selected pump.';
     if (noteBox) noteBox.textContent = msg;
     if (titleBox) titleBox.textContent = '';
-    if (window.updatePumpLiveViewer3D && threeDBox) window.updatePumpLiveViewer3D({ applicable: false }, threeDBox);
+    if (threeDBox) updatePumpLiveViewerSafely({ applicable: false }, threeDBox);
     renderPumpLivePanel._last = null;
     return;
   }
@@ -6542,7 +6606,7 @@ function renderPumpLivePanel(result, duty, nozzles, moc, sealPlan) {
   if (!panelData.applicable) {
     if (noteBox) noteBox.textContent = panelData.reason || 'DATA REQUIRED';
     if (titleBox) titleBox.textContent = '';
-    if (window.updatePumpLiveViewer3D && threeDBox) window.updatePumpLiveViewer3D({ applicable: false }, threeDBox);
+    if (threeDBox) updatePumpLiveViewerSafely({ applicable: false }, threeDBox);
     return;
   }
 
@@ -6552,7 +6616,7 @@ function renderPumpLivePanel(result, duty, nozzles, moc, sealPlan) {
       + '<span style="color:var(--text-muted);margin-left:8px;">' + esc(pumpFamilyNotation(chosenFamily)) + ' · ' + esc(panelData.archetype.label) + (panelData.fullTrack ? '' : ' · reference-level 3D detail') + '</span>'
       + '<div style="font-size:10px;color:var(--text-muted);margin-top:3px;">Why this family: ' + esc(selectionReason || 'best fit to the calculated duty') + '</div>';
   }
-  if (threeDBox && window.updatePumpLiveViewer3D) window.updatePumpLiveViewer3D(panelData, threeDBox);
+  if (threeDBox) updatePumpLiveViewerSafely(panelData, threeDBox);
 
   /* Fixed duty legend instead of world-space labels: the data remains
      visible at every orbit angle and can never hide the pump model. */
@@ -6610,12 +6674,11 @@ function renderPumpConfiguration(result) {
   }
   box.style.display = 'block';
 
-  note.innerHTML = '<b style="color:#67e8f9;">TOP FAMILY — ' + esc(result.familyId) + '</b> · ' + esc(result.note);
+  note.innerHTML = '<b style="color:#67e8f9;">FAMILY — ' + esc(result.familyId) + '</b> · Preliminary class examples only. Mounting, support, coupling and vendor construction must be confirmed. ' + esc(result.note);
 
   list.innerHTML = result.ranked.map(function (c) {
     return '<div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed rgba(148,163,184,0.18);">'
-      + pumpFamilyVerdictBadge(c.verdict)
-      + '<span style="flex:none;width:34px;text-align:right;font-family:var(--font-mono);font-size:9px;font-weight:800;color:#94a3b8;">' + c.score + '</span>'
+      + '<span style="color:#f59e0b;font-weight:800;">REVIEW</span>'
       + '<span style="flex:1;min-width:0;font-family:var(--font-mono);font-size:9.5px;line-height:1.55;color:#cbd5e1;">'
       + '<b style="color:var(--text-header);">' + esc(c.id) + ' — ' + esc(c.name) + '</b><br/>'
       + '<span style="color:#64748b;">Mounting:</span> ' + esc(c.mounting)
@@ -21663,9 +21726,21 @@ function updateGas3D() {
      does not tear down and restart the orbit view the engineer may be
      mid-drag on. */
   function updatePumpLiveViewer3D(panel, container) {
-    if (!window.THREE || !container) return;
+    if (!container) return;
+    if (!window.THREE) throw new Error('3D library unavailable');
     if (!pumpLiveViewer3D.renderer || pumpLiveViewer3D.container !== container) {
-      initPumpLiveViewer3D(container);
+      try { initPumpLiveViewer3D(container); }
+      catch (err) {
+        if (pumpLiveViewer3D.animationId != null) cancelAnimationFrame(pumpLiveViewer3D.animationId);
+        if (pumpLiveViewer3D.controls && pumpLiveViewer3D.controls.dispose) pumpLiveViewer3D.controls.dispose();
+        if (pumpLiveViewer3D.renderer && pumpLiveViewer3D.renderer.dispose) pumpLiveViewer3D.renderer.dispose();
+        pumpLiveViewer3D.animationId = null;
+        pumpLiveViewer3D.controls = null;
+        pumpLiveViewer3D.renderer = null;
+        pumpLiveViewer3D.scene = null;
+        pumpLiveViewer3D.camera = null;
+        throw err;
+      }
     }
     if(panel && panel.applicable && pumpLiveViewer3D.renderer.domElement.parentNode!==container){
       container.innerHTML='';container.appendChild(pumpLiveViewer3D.renderer.domElement);
@@ -22072,13 +22147,12 @@ function fitPumpLiveCameraToModel() {
       var famRows = famSel.ranked.map(function (f) {
         return '<tr><td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">' + esc(f.name) + '</td>'
           + '<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">' + esc(pumpFamilyNotation(f)) + '</td>'
-          + '<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">' + f.score + '</td>'
-          + '<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;font-weight:800;color:' + (VCOL[f.verdict] || '#334155') + ';">' + esc(f.verdict) + '</td>'
+          + '<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;font-weight:800;color:#b45309;">' + (famSel.selectionBlocked ? 'DUTY INFEASIBLE' : 'REVIEW') + '</td>'
           + '<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">' + (f.fullTrack ? 'Additional screening available' : 'Reference data only') + '</td></tr>';
       }).join('');
-      out += section('PUMP FAMILY COMPARISON — RANKED AGAINST THE ENTERED DUTY', '#0f766e',
+      out += section('PRELIMINARY PUMP FAMILY COMPARISON — VENDOR DATA REQUIRED', '#0f766e',
         '<table style="width:100%;border-collapse:collapse;font-size:10px;">'
-        + '<tr style="color:#64748b;"><th style="text-align:left;padding:4px 8px;">CANDIDATE</th><th style="text-align:left;padding:4px 8px;">CATEGORY</th><th style="padding:4px 8px;">SCORE</th><th style="text-align:left;padding:4px 8px;">VERDICT</th><th style="text-align:left;padding:4px 8px;">SCREENING DETAIL</th></tr>'
+        + '<tr style="color:#64748b;"><th style="text-align:left;padding:4px 8px;">CANDIDATE</th><th style="text-align:left;padding:4px 8px;">CATEGORY</th><th style="text-align:left;padding:4px 8px;">STATUS</th><th style="text-align:left;padding:4px 8px;">SCREENING DETAIL</th></tr>'
         + famRows + '</table>');
 
       if (famSel.top.fullTrack === false) {

@@ -40,6 +40,12 @@ const byId = (ranked) => Object.fromEntries(ranked.map((e) => [e.id, e]));
 
 console.log('\nAROPUMPFAMILY — window.AROPUMPFAMILY\n');
 
+test('values just outside a typical envelope require review, not a pass', () => {
+  const family = FAM.FAMILIES.find(f => f.id === 'esc-oh2');
+  const result = FAM.selectFamilies({Q_m3h: 100, H_m: 23, viscosityCst: family.viscosityRangeCst[0] * 0.893});
+  assert.strictEqual(result.ranked.find(f => f.id === family.id).criteria.viscosity, 'marginal');
+});
+
 test('FAMILIES is a back-compat alias reading the full 23-row Pump Selection Standard', () => {
   assert.ok(Array.isArray(FAM.FAMILIES) && FAM.FAMILIES.length === 23, 'expected all 23 rows via the back-compat alias');
   const ids = new Set();
