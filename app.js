@@ -22050,7 +22050,7 @@ function fitPumpLiveCameraToModel() {
         + (srcAdvice ? '<b>Suction source:</b> ' + esc(srcAdvice.pressurised ? 'Pressurised vessel' : (srcAdvice.liftDuty ? 'Negative suction / self-priming screen' : 'Flooded suction'))
           + ' — ' + esc(srcAdvice.headline) + '<br/>' : '')
         + ((cfgRes && cfgRes.applicable)
-            ? '<b>Configuration:</b> ' + esc(cfgRes.top.id) + ' — ' + esc(cfgRes.top.bearingFrame) + ', ' + esc(cfgRes.top.couplingType) + ' coupling' : '')
+            ? '<b>Top construction-class screening candidate (separate from the selected family):</b> ' + esc(cfgRes.top.id) + ' — ' + esc(cfgRes.top.bearingFrame) + ', ' + esc(cfgRes.top.couplingType) + ' coupling; confirm the actual construction with the vendor.' : '')
         + '</div>';
       out += section('FAMILY & CONFIGURATION', '#0f766e', body);
 
@@ -22074,11 +22074,11 @@ function fitPumpLiveCameraToModel() {
           + '<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">' + esc(pumpFamilyNotation(f)) + '</td>'
           + '<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">' + f.score + '</td>'
           + '<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;font-weight:800;color:' + (VCOL[f.verdict] || '#334155') + ';">' + esc(f.verdict) + '</td>'
-          + '<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">' + (f.fullTrack ? 'Full mechanical design' : 'Reference data only') + '</td></tr>';
+          + '<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;">' + (f.fullTrack ? 'Additional screening available' : 'Reference data only') + '</td></tr>';
       }).join('');
       out += section('PUMP FAMILY COMPARISON — RANKED AGAINST THE ENTERED DUTY', '#0f766e',
         '<table style="width:100%;border-collapse:collapse;font-size:10px;">'
-        + '<tr style="color:#64748b;"><th style="text-align:left;padding:4px 8px;">CANDIDATE</th><th style="text-align:left;padding:4px 8px;">CATEGORY</th><th style="padding:4px 8px;">SCORE</th><th style="text-align:left;padding:4px 8px;">VERDICT</th><th style="text-align:left;padding:4px 8px;">DESIGN AVAILABLE</th></tr>'
+        + '<tr style="color:#64748b;"><th style="text-align:left;padding:4px 8px;">CANDIDATE</th><th style="text-align:left;padding:4px 8px;">CATEGORY</th><th style="padding:4px 8px;">SCORE</th><th style="text-align:left;padding:4px 8px;">VERDICT</th><th style="text-align:left;padding:4px 8px;">SCREENING DETAIL</th></tr>'
         + famRows + '</table>');
 
       if (famSel.top.fullTrack === false) {
@@ -22086,7 +22086,7 @@ function fitPumpLiveCameraToModel() {
           '<div style="font-size:10px;color:#334155;line-height:1.7;">' + esc(famSel.top.application || famSel.top.note || '')
           + (famSel.top.keyLimitations ? '<br/><b>Key limitations:</b> ' + esc(famSel.top.keyLimitations) : '')
           + '<br/><b>Standards basis:</b> ' + esc(famSel.top.standardsBasis || '—')
-          + '<br/><span style="color:#b45309;">Section 10 ranks this row on the same criteria as every full-track family above, but no mechanical design, 3D visualization or fabrication package exists for it — no drawing is generated, and none is borrowed from another family.</span></div>');
+          + '<br/><span style="color:#b45309;">This family has reference-level screening. Illustrations are schematic; a vendor mechanical design and fabrication package are required.</span></div>');
       }
     }
 
