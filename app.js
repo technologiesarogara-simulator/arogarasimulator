@@ -2268,14 +2268,12 @@ function updatePump3DFromResults() {
 
   // Vessel position: vesselEl = base height of vessel from ground
   // In 3D: vesselY = vesselEl * 0.5 (same scaling as initPump3D).
-  // A NEGATIVE elevation means an underground vessel: sink it completely
-  // below grade (top tangent under the ground plane), like the real plant.
-  // The drawing uses 1 world unit = 0.5 m. A bounded display height keeps
-  // very tall process vessels readable without changing the reported value.
-  const vesselH = Math.max(0.5, Math.min(6.0, shellHeightM * 0.5));
+  // Apply the same vertical scale to every elevation and the shell height.
+  // zVessel is the bottom datum, including when it is below grade.
+  const vesselH = shellHeightM * 0.5;
   const vesselX = -1.2;
   const pumpX = 1.0;
-  const vesselY = (vesselEl >= 0) ? vesselEl * 0.5 : (Math.min(vesselEl * 0.5, -0.1) - vesselH);
+  const vesselY = vesselEl * 0.5;
   const pumpY = pumpCL * 0.5;
   const elbowY = pumpY + 0.15;
   pump3D.vesselYWorld = vesselY;

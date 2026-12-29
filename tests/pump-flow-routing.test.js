@@ -24,6 +24,22 @@ for(const bore of [0.025,0.1143,0.1683])for(const dz of [0,10,100]) {
   assert(arc.length>=22);
   arc.forEach(p=>assert(Math.abs(p.distanceTo(elbow.group.position)-elbow.R)<1e-7,'flow follows elbow centreline'));
 }
+for (const c of [
+  {base:-4,height:3,level:-2,pump:1},
+  {base:2,height:4,level:4,pump:1},
+  {base:-1,height:2,level:0,pump:0}
+]) {
+  const asm=testPumpAssembly({kw:18.5,Q:100,H:40,sucOd:0.1143,disOd:0.1143,
+    sucNps:'4',disNps:'4',dz:10,tag:'P-101',rpm:2900,
+    vesselBase:c.base,vesselHeight:c.height,liquidLevel:c.level,pumpElevation:c.pump});
+  const tank=asm.root.getObjectByName('SOURCE_TANK');
+  assert(tank, 'source tank must be displayed when elevation inputs are present');
+  assert(Math.abs((tank.userData.liquidY-tank.userData.pumpY)/tank.userData.scale-(c.level-c.pump))<1e-9,
+    'displayed liquid and pump elevations must preserve signed static head');
+  const route=asm.multiRoute[0].pts;
+  assert(Math.abs(route[0].y-tank.userData.baseY)<1e-9, 'suction route must start at vessel bottom');
+  assert(Math.abs(route[1].y-tank.userData.pumpY)<1e-9, 'suction route must reach pump elevation');
+}
 const app=fs.readFileSync(require.resolve('../app.js'),'utf8');
 const start=app.indexOf('function updatePumpParticlePosition('),end=app.indexOf('function resetLineParticle',start);
 vm.runInThisContext(app.slice(start,end));
