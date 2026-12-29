@@ -2277,6 +2277,10 @@ function updatePump3DFromResults() {
   const pumpY = pumpCL * 0.5;
   const elbowY = pumpY + 0.15;
   pump3D.vesselYWorld = vesselY;
+  // An opaque grade plane hides a buried vessel from the normal camera.
+  // Keep the datum line, but reveal below-grade equipment in this schematic.
+  const gradePlane = pump3D.scene.getObjectByName('aro-grade-plane');
+  if (gradePlane) gradePlane.visible = vesselY >= 0;
 
   // Move vessel body, domes
   if (pump3D.vesselBody) {
@@ -20041,16 +20045,21 @@ function updateGas3D() {
     var sucPipeY = pumpY;
 
     // pump and motor
-    body += '<circle cx="' + pumpCX + '" cy="' + pumpY.toFixed(1) + '" r="28" fill="url(#pumpG)" stroke="#312e81" stroke-width="2.5"/>'
-      + '<text x="' + pumpCX + '" y="' + (pumpY - 4).toFixed(1) + '" text-anchor="middle" font-size="8" font-weight="bold" fill="white">PUMP</text>'
-      + '<text x="' + pumpCX + '" y="' + (pumpY + 8).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#c7d2fe">' + (pOut.stdMotorKw || 0).toFixed(1) + ' kW</text>'
-      + '<rect x="' + (pumpCX + 30) + '" y="' + (pumpY - 14).toFixed(1) + '" width="55" height="28" rx="4" fill="#4338ca" stroke="#312e81" stroke-width="1.5"/>'
-      + '<text x="' + (pumpCX + 57) + '" y="' + (pumpY + 4).toFixed(1) + '" text-anchor="middle" font-size="8" font-weight="bold" fill="white">MOTOR</text>';
+    body += '<circle cx="' + pumpCX + '" cy="' + pumpY.toFixed(1) + '" r="28" fill="#64748b" stroke="#334155" stroke-width="2.5"/>'
+      + '<circle cx="' + pumpCX + '" cy="' + pumpY.toFixed(1) + '" r="20" fill="#94a3b8" stroke="#475569" stroke-width="1.5"/>'
+      + '<circle cx="' + pumpCX + '" cy="' + pumpY.toFixed(1) + '" r="5" fill="#475569"/>'
+      + '<rect x="' + (pumpCX + 28) + '" y="' + (pumpY - 6).toFixed(1) + '" width="12" height="12" fill="#475569" stroke="#1e293b"/>'
+      + '<rect x="' + (pumpCX + 40) + '" y="' + (pumpY - 15).toFixed(1) + '" width="45" height="30" rx="4" fill="#94a3b8" stroke="#334155" stroke-width="1.5"/>'
+      + '<path d="M' + (pumpCX + 48) + ' ' + (pumpY - 12).toFixed(1) + ' v24 m7 -24 v24 m7 -24 v24 m7 -24 v24" stroke="#64748b" stroke-width="1"/>'
+      + '<text x="' + pumpCX + '" y="' + (pumpY + 38).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#334155">PUMP</text>'
+      + '<text x="' + (pumpCX + 62) + '" y="' + (pumpY + 28).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#334155">MOTOR ' + (pOut.stdMotorKw || 0).toFixed(1) + ' kW</text>';
     res(pumpCX - 30, pumpY - 30, 117, 60);
 
     /* Discharge run — same polyline treatment. */
     var dischLineX = 580;
-    var disPts = [[pumpCX + 85, pumpY], [dischLineX, pumpY], [dischLineX, dischPipeEndY], [700, dischPipeEndY]];
+    // The discharge connects to the pump casing, not to the motor.
+    var dischargeY = pumpY - 38;
+    var disPts = [[pumpCX, pumpY - 28], [pumpCX, dischargeY], [dischLineX, dischargeY], [dischLineX, dischPipeEndY], [700, dischPipeEndY]];
     body += '<polyline points="' + disPts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ')
       + '" fill="none" stroke="#475569" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrowP)"/>';
     for (var di = 1; di < disPts.length; di++) {
@@ -20062,12 +20071,12 @@ function updateGas3D() {
     /* Valve symbols spread along the riser that actually exists. On a short
        riser they would sit on the elbows, so they move to the horizontal leg;
        on a very short one they are left off rather than drawn on top of it. */
-    var riseLen = Math.abs(pumpY - dischPipeEndY);
+    var riseLen = Math.abs(dischargeY - dischPipeEndY);
     var syms = [['FM', '#0ea5e9'], ['GV', '#dc2626'], ['CV', '#d97706']];
     if (riseLen > 90) {
       syms.forEach(function (sy, i) {
         var t = (i + 1) / (syms.length + 1);
-        var cy = pumpY + (dischPipeEndY - pumpY) * t;
+        var cy = dischargeY + (dischPipeEndY - dischargeY) * t;
         body += '<circle cx="' + (dischLineX + 13) + '" cy="' + cy.toFixed(1) + '" r="7" fill="' + sy[1] + '" stroke="#fff" stroke-width="1"/>'
           + '<text x="' + (dischLineX + 13) + '" y="' + (cy + 2.5).toFixed(1) + '" text-anchor="middle" font-size="5.5" fill="white" font-weight="bold">' + sy[0] + '</text>';
         res(dischLineX + 5, cy - 8, 16, 16);
@@ -20077,9 +20086,9 @@ function updateGas3D() {
       if (runEnd - runStart > 60) {
         syms.forEach(function (sy, i) {
           var cx = runStart + (runEnd - runStart) * (i + 1) / (syms.length + 1);
-          body += '<circle cx="' + cx.toFixed(1) + '" cy="' + (pumpY - 14).toFixed(1) + '" r="7" fill="' + sy[1] + '" stroke="#fff" stroke-width="1"/>'
-            + '<text x="' + cx.toFixed(1) + '" y="' + (pumpY - 11.5).toFixed(1) + '" text-anchor="middle" font-size="5.5" fill="white" font-weight="bold">' + sy[0] + '</text>';
-          res(cx - 8, pumpY - 22, 16, 16);
+          body += '<circle cx="' + cx.toFixed(1) + '" cy="' + (dischargeY - 14).toFixed(1) + '" r="7" fill="' + sy[1] + '" stroke="#fff" stroke-width="1"/>'
+            + '<text x="' + cx.toFixed(1) + '" y="' + (dischargeY - 11.5).toFixed(1) + '" text-anchor="middle" font-size="5.5" fill="white" font-weight="bold">' + sy[0] + '</text>';
+          res(cx - 8, dischargeY - 22, 16, 16);
         });
       }
     }
@@ -21246,6 +21255,15 @@ function updateGas3D() {
       var headBack = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.10, 32), darkMat);
       headBack.rotation.x = Math.PI / 2; headBack.position.set(0, 0.9, -0.16); headBack.castShadow = true;
       headBack.userData.partName = 'Pump head back plate'; group.add(headBack);
+      // Cast housing barrel and machined front lip give the hose head depth;
+      // dimensions remain illustrative, not a vendor fabrication model.
+      var headBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.73, 0.73, 0.22, 64), caseMat);
+      headBarrel.rotation.x = Math.PI / 2;
+      headBarrel.position.set(0, 0.9, -0.25);
+      headBarrel.castShadow = true;
+      headBarrel.userData.partName = 'Cast hose pump housing'; group.add(headBarrel);
+      var frontLip = new THREE.Mesh(new THREE.TorusGeometry(0.67, 0.035, 12, 64), shaftMat);
+      frontLip.position.set(0, 0.9, 0.17); frontLip.userData.partName = 'Machined retaining ring'; group.add(frontLip);
       add(new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.15, 16, 32), caseMat), 0, 0.9, 0).userData.partName = 'Pump head housing';
       for (var pbi = 0; pbi < 8; pbi++) {
         var pbAng = (pbi / 8) * Math.PI * 2;
@@ -21259,6 +21277,9 @@ function updateGas3D() {
       hub.rotation.x = Math.PI / 2; hub.position.set(0, 0.9, 0); hub.castShadow = true; rotor.add(hub);
       for (var i = 0; i < 3; i++) {
         var ang = i * (Math.PI * 2 / 3);
+        var arm = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.11, 0.12), rotorMat);
+        arm.position.set(Math.cos(ang) * 0.23, 0.9 + Math.sin(ang) * 0.23, 0.035);
+        arm.rotation.z = ang; arm.castShadow = true; arm.userData.partName = 'Rotor arm'; rotor.add(arm);
         var roller = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.3, 12), driverMat);
         roller.rotation.x = Math.PI / 2;
         roller.position.set(Math.cos(ang) * 0.4, 0.9 + Math.sin(ang) * 0.4, 0);
@@ -21269,6 +21290,13 @@ function updateGas3D() {
       // Direct-coupled gearmotor on the same baseplate, connected to head.
       var gearBox = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.58, 0.68), darkMat);
       gearBox.position.set(-0.88, 0.9, 0); gearBox.castShadow = true; gearBox.userData.partName = 'Gear reducer'; group.add(gearBox);
+      var reducerCover = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.46, 0.025), driverMat);
+      reducerCover.position.set(-0.88, 0.9, 0.355); reducerCover.userData.partName = 'Gear reducer cover'; group.add(reducerCover);
+      for (var gx = -1; gx <= 1; gx += 2) for (var gy = -1; gy <= 1; gy += 2) {
+        var gb = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.025, 6), shaftMat);
+        gb.rotation.x = Math.PI / 2; gb.position.set(-0.88 + gx * 0.19, 0.9 + gy * 0.17, 0.38);
+        gb.userData.partName = 'Reducer cover bolt'; group.add(gb);
+      }
       add(new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.46, 12), shaftMat), -0.48, 0.9, 0, 0, 0, Math.PI / 2).userData.partName = 'Drive shaft';
       motorUnit(-1.65, 0.9, 0, 0, 0, 0, 0.82);
       // Flexible silicone tube, threaded through the rotor as a 300-degree
