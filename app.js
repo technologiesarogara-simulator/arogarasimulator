@@ -20191,8 +20191,21 @@ function updateGas3D() {
         body += group;
         res(x - 19, y - 23, 38, 45);
         var textX = x + (vertical ? 28 : 0), textY = y + (vertical ? 2 : -30);
-        if (L) body += L.text(item, textX, textY, { size: 8, bold: true, anchor: vertical ? 'start' : 'middle', fill: '#344555',
-          alt: [{ x: textX, y: textY - 14, anchor: vertical ? 'start' : 'middle' }, { x: textX, y: textY + 34, anchor: vertical ? 'start' : 'middle' }] });
+        if (L) {
+          var alternatives = vertical
+            ? [{ x: x - 28, y: textY, anchor: 'end' }, { x: textX, y: textY - 22, anchor: 'start' }, { x: textX, y: textY + 26, anchor: 'start' }]
+            : [{ x: textX, y: textY - 14, anchor: 'middle' }, { x: textX, y: textY + 44, anchor: 'middle' }];
+          var caption = L.text(item, textX, textY, { size: 8, bold: true, anchor: vertical ? 'start' : 'middle', fill: '#344555', alt: alternatives });
+          var coords = /<text x="([\d.-]+)" y="([\d.-]+)"/.exec(caption);
+          if (coords) {
+            var cx = Number(coords[1]), cy = Number(coords[2]) - 3;
+            var endX = caption.indexOf('text-anchor="end"') >= 0 ? cx + 3 : (vertical ? cx - 3 : cx);
+            var startX = vertical ? x + (endX < x ? -18 : 18) : x;
+            var startY = vertical ? y : y + (cy < y ? -17 : 17);
+            body += '<path d="M' + startX.toFixed(1) + ' ' + startY.toFixed(1) + ' L' + endX.toFixed(1) + ' ' + cy.toFixed(1) + '" fill="none" stroke="#526a78" stroke-width="0.7"/>';
+          }
+          body += caption;
+        }
       });
     }
     // Reserve the static-head dimension before placing fitting captions.
