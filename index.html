@@ -3106,10 +3106,10 @@ body.light-theme .pump-mini-card {
                         <div class="input-cell pump-cell">
                           <label for="pump-plant-grade" style="display:flex;align-items:center;gap:4px;">
                             Plant Grade Elevation
-                            <span style="font-size:10px;color:var(--text-muted);background:rgba(148,163,184,0.12);padding:1px 4px;border-radius:2px;">REFERENCE DATUM = 0</span>
+                            <span style="font-size:10px;color:var(--text-muted);background:rgba(148,163,184,0.12);padding:1px 4px;border-radius:2px;">SAME DATUM AS EQUIPMENT</span>
                           </label>
                           <div class="input-with-unit">
-                            <input type="number" id="pump-plant-grade" data-unit-type="length-m" class="form-control text-data pump-input" value="0" step="any" readonly style="background:#050d05;opacity:0.6;">
+                            <input type="number" id="pump-plant-grade" data-unit-type="length-m" class="form-control text-data pump-input" value="0" step="any">
                             <span class="unit" data-unit-type="length-m">m</span>
                           </div>
                         </div>
@@ -3468,6 +3468,20 @@ body.light-theme .pump-mini-card {
                     <label for="pump-equipment-dp">Additional discharge equipment pressure loss at duty (bar)</label><input id="pump-equipment-dp" class="form-control pump-input" type="number" min="0" step="any" value="0"><small>Exclude losses already included in piping or fitting losses. The specified pressure loss is held constant for the system curve; verify its flow dependence with the equipment vendor.</small>
                     <div id="pump-series-result" style="font-size:11px;line-height:1.5;"></div>
                     <p>These inputs calculate losses only and do not generate a physical piping route in the drawing or 3D model. Different branch elevations, reducer pressure recovery and individual equipment losses require separate engineering review. Include fitting K using each segment’s velocity.</p>
+                  </div>
+                </details>
+                <details class="pump-accordion">
+                  <summary>08B · SCHEMATIC FITTINGS <span class="chevron">&#9660;</span></summary>
+                  <div class="acc-content">
+                    <p>Show the illustrative fittings on the 2D schematic. These choices do not add fitting losses; enter the applicable losses separately in the hydraulic inputs.</p>
+                    <label><input type="checkbox" id="pump-dwg-ball" class="pump-input" checked> Show suction isolation valve</label>
+                    <label for="pump-dwg-suc-kind">Suction isolation valve type</label>
+                    <select id="pump-dwg-suc-kind" class="form-control pump-input"><option value="BALL">Ball valve</option><option value="GLOBE">Globe valve</option></select>
+                    <label><input type="checkbox" id="pump-dwg-strainer" class="pump-input" checked> Suction Y-strainer</label>
+                    <label><input type="checkbox" id="pump-dwg-check" class="pump-input" checked> Discharge check valve (NRV)</label>
+                    <label><input type="checkbox" id="pump-dwg-globe" class="pump-input" checked> Show discharge isolation valve</label>
+                    <label for="pump-dwg-dis-kind">Discharge isolation valve type</label>
+                    <select id="pump-dwg-dis-kind" class="form-control pump-input"><option value="GLOBE">Globe valve</option><option value="BALL">Ball valve</option></select>
                   </div>
                 </details>
                 <details class="pump-accordion" open>
@@ -6886,8 +6900,8 @@ body.light-theme .pump-mini-card {
 <script src="lib/aro-pumplcc.js?v=1"></script>
 <script src="lib/aro-pumpcompare.js?v=1"></script>
 <script src="lib/aro-pumplivepanel.js?v=20261023-industrial-internals"></script>
-<script src="lib/aro-pumpoperating.js?v=20261228-pump-gauge-4"></script>
-<script src="app.js?v=20261229-pump-visual-fallback-1"></script>
+<script src="lib/aro-pumpoperating.js?v=20261230-pump-no-gauges-1"></script>
+<script src="app.js?v=20261230-pump-schematic-2"></script>
 <script src="lib/aro-pumpliveflow.js?v=20261101-continuous-fluid-r2"></script>
 <script src="lib/aro-partsym.js?v=1"></script>
 <script src="lib/aro-workbench.js?v=40"></script>
@@ -6918,7 +6932,7 @@ body.light-theme .pump-mini-card {
 <script src="lib/aro-engineering.js?v=20261228-pump-trace-3"></script>
 <script src="lib/aro-state.js?v=13"></script>
 <script src="lib/aro-project.js?v=4"></script>
-<script src="lib/aro-drawing.js?v=16"></script>
+<script src="lib/aro-drawing.js?v=17"></script>
 <script src="lib/aro-sthedwg.js?v=1"></script>
 <script src="lib/aro-pumpfamilydwg.js?v=1"></script>
 <script src="lib/aro-pumpelevdwg.js?v=20261023-elevation-npsh-r1"></script>
@@ -6939,7 +6953,7 @@ body.light-theme .pump-mini-card {
 <script src="lib/aro-formnav.js?v=2"></script>
 <script src="lib/aro-spinner.js?v=2"></script>
 <script src="lib/aro-parts3d.js?v=3"></script>
-<script src="lib/aro-industrial3d.js?v=20261229-pump-webgl-retry-1"></script>
+<script src="lib/aro-industrial3d.js?v=20261230-pump-no-gauges-1"></script>
 <script src="lib/aro-wb-shared.js?v=6"></script>
 <script src="lib/aro-engdata.js?v=7"></script>
 <script src="lib/aro-englib.js?v=1"></script>

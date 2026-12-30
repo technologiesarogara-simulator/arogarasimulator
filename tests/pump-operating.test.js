@@ -19,7 +19,7 @@ for(const family of AROPUMPSTANDARD.ROWS){
   let meshes=0, flanges=0, instruments=0, meters=0;
   built.group.traverse(o=>{const n=o.userData && o.userData.partName || ''; if(n.includes('illustrative bolting')) flanges++; if(n.includes('illustrative instrument')) instruments++; if(n.includes('Illustrative flow meter')) meters++;});
   assert.equal(flanges,2,family.id+' should show both connection flanges');
-  assert.equal(instruments,2,family.id+' should show both illustrative pressure instruments');
+  assert.equal(instruments,0,family.id+' must not add pressure gauge instruments');
   assert.equal(meters,1,family.id+' should show one illustrative flow meter');
   built.group.traverse(o=>{if(o.geometry){meshes++;const a=o.geometry.attributes.position.array;assert([...a].every(Number.isFinite),family.id+' invalid vertices');}});
   assert(meshes>10); assert(built.flowPath && built.flowPath.getLength()>0);
