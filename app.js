@@ -19948,26 +19948,30 @@ function updateGas3D() {
 
     // vessel shell
     body += '<rect x="90" y="' + vesselTopY.toFixed(1) + '" width="100" height="' + vesselH.toFixed(1)
-      + '" rx="6" fill="url(#tankG)" stroke="#475569" stroke-width="2"/>';
+      + '" rx="4" fill="url(#tankG)" stroke="#344555" stroke-width="2"/>'
+      + '<path d="M 93 ' + (vesselTopY + vesselH * 0.25).toFixed(1) + ' H187 M93 ' + (vesselTopY + vesselH * 0.75).toFixed(1) + ' H187" stroke="#758593" stroke-width="0.8" opacity="0.8"/>';
     res(90, vesselTopY - 2, 100, vesselH + 12);
 
     if (isAtmospheric) {
-      body += '<ellipse cx="' + vesselMidX + '" cy="' + vesselTopY.toFixed(1) + '" rx="50" ry="7" fill="#d7e2e8" stroke="#475569" stroke-width="2"/>';
+      body += '<ellipse cx="' + vesselMidX + '" cy="' + vesselTopY.toFixed(1) + '" rx="50" ry="7" fill="#576d78" stroke="#344555" stroke-width="2"/>'
+        + '<ellipse cx="' + vesselMidX + '" cy="' + vesselTopY.toFixed(1) + '" rx="46" ry="4" fill="#dae7ea"/>';
       res(88, vesselTopY - 13, 104, 13);
     } else {
-      body += '<ellipse cx="' + vesselMidX + '" cy="' + vesselTopY.toFixed(1) + '" rx="50" ry="10" fill="#b8c5cf" stroke="#475569" stroke-width="2"/>';
+      body += '<path d="M90 ' + vesselTopY.toFixed(1) + ' Q140 ' + (vesselTopY - 22).toFixed(1) + ' 190 ' + vesselTopY.toFixed(1)
+        + ' Q140 ' + (vesselTopY + 8).toFixed(1) + ' 90 ' + vesselTopY.toFixed(1) + 'Z" fill="url(#tankG)" stroke="#344555" stroke-width="2"/>';
       res(90, vesselTopY - 11, 100, 12);
     }
-    body += '<ellipse cx="' + vesselMidX + '" cy="' + vesselBaseY.toFixed(1) + '" rx="50" ry="10" fill="#80919d" stroke="#475569" stroke-width="2"/>';
+    body += '<path d="M90 ' + vesselBaseY.toFixed(1) + ' Q140 ' + (vesselBaseY + 23).toFixed(1) + ' 190 ' + vesselBaseY.toFixed(1)
+      + '" fill="url(#tankG)" stroke="#344555" stroke-width="2"/>';
 
     // The inset reveals vapour space and liquid without implying tank material.
-    body += '<rect x="98" y="' + (vesselTopY + 5).toFixed(1) + '" width="84" height="' + Math.max(0, vesselH - 10).toFixed(1)
-      + '" rx="8" fill="#e7f1f5" fill-opacity="0.55" stroke="#627985" stroke-width="1"/>';
+    body += '<rect x="100" y="' + (vesselTopY + 5).toFixed(1) + '" width="80" height="' + Math.max(0, vesselH - 10).toFixed(1)
+      + '" rx="8" fill="#d9e8ee" fill-opacity="0.64" stroke="#465d6a" stroke-width="2"/>';
     // liquid, filled to the real level on the shared scale
     var liqTopY = Math.max(vesselTopY, Math.min(Y(lll), vesselBaseY));
     var liqH = Math.max(0, vesselBaseY - liqTopY);
-    body += '<rect x="98" y="' + liqTopY.toFixed(1) + '" width="84" height="' + liqH.toFixed(1) + '" fill="rgba(2,132,199,0.42)"/>';
-    if (liqH > 4) body += '<ellipse cx="140" cy="' + liqTopY.toFixed(1) + '" rx="42" ry="4" fill="#66bbdd" fill-opacity="0.7" stroke="#0284c7" stroke-width="1"/>';
+    body += '<rect x="101" y="' + liqTopY.toFixed(1) + '" width="78" height="' + liqH.toFixed(1) + '" fill="url(#liquidG)" fill-opacity="0.8"/>';
+    if (liqH > 4) body += '<ellipse cx="140" cy="' + liqTopY.toFixed(1) + '" rx="39" ry="4" fill="#8bd9ed" stroke="#087cb5" stroke-width="1"/>';
 
     /* The service fluid is named inside the vessel it is in and follows the
        fluid the engineer selected. It is fitted to the shell rather than
@@ -19988,9 +19992,9 @@ function updateGas3D() {
 
     // legs or excavation
     if (!isNegativeEl && vesselBaseY < gradeY - 12) {
-      body += '<line x1="100" y1="' + (vesselBaseY + 8).toFixed(1) + '" x2="100" y2="' + gradeY.toFixed(1) + '" stroke="#64748b" stroke-width="3"/>'
-        + '<line x1="180" y1="' + (vesselBaseY + 8).toFixed(1) + '" x2="180" y2="' + gradeY.toFixed(1) + '" stroke="#64748b" stroke-width="3"/>'
-        + '<line x1="80" y1="' + gradeY.toFixed(1) + '" x2="200" y2="' + gradeY.toFixed(1) + '" stroke="#64748b" stroke-width="3"/>';
+      body += '<path d="M100 ' + (vesselBaseY + 8).toFixed(1) + ' V' + gradeY.toFixed(1) + ' M180 ' + (vesselBaseY + 8).toFixed(1) + ' V' + gradeY.toFixed(1)
+        + '" stroke="#536676" stroke-width="8"/><path d="M100 ' + (vesselBaseY + 8).toFixed(1) + ' V' + gradeY.toFixed(1) + ' M180 ' + (vesselBaseY + 8).toFixed(1) + ' V' + gradeY.toFixed(1)
+        + '" stroke="#dce6ea" stroke-width="2"/><path d="M91 ' + gradeY.toFixed(1) + ' h18 m62 0 h18" stroke="#344555" stroke-width="4"/>';
       res(96, vesselBaseY + 8, 88, gradeY - vesselBaseY - 8, true);
     } else if (isNegativeEl) {
       body += '<rect x="72" y="' + gradeY.toFixed(1) + '" width="136" height="' + (vesselBaseY + 16 - gradeY).toFixed(1)
@@ -20073,15 +20077,27 @@ function updateGas3D() {
     }
     var sucPipeY = pumpY;
 
-    // pump and motor
-    body += '<circle cx="' + pumpCX + '" cy="' + pumpY.toFixed(1) + '" r="28" fill="#64748b" stroke="#334155" stroke-width="2.5"/>'
-      + '<circle cx="' + pumpCX + '" cy="' + pumpY.toFixed(1) + '" r="20" fill="#94a3b8" stroke="#475569" stroke-width="1.5"/>'
-      + '<circle cx="' + pumpCX + '" cy="' + pumpY.toFixed(1) + '" r="5" fill="#475569"/>'
-      + '<rect x="' + (pumpCX + 28) + '" y="' + (pumpY - 6).toFixed(1) + '" width="12" height="12" fill="#475569" stroke="#1e293b"/>'
-      + '<rect x="' + (pumpCX + 40) + '" y="' + (pumpY - 15).toFixed(1) + '" width="45" height="30" rx="4" fill="#94a3b8" stroke="#334155" stroke-width="1.5"/>'
-      + '<path d="M' + (pumpCX + 48) + ' ' + (pumpY - 12).toFixed(1) + ' v24 m7 -24 v24 m7 -24 v24 m7 -24 v24" stroke="#64748b" stroke-width="1"/>'
-      + '<text x="' + pumpCX + '" y="' + (pumpY + 38).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#334155">PUMP (GENERIC)</text>'
-      + '<text x="' + (pumpCX + 62) + '" y="' + (pumpY + 28).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#334155">MOTOR ' + (pOut.stdMotorKw || 0).toFixed(1) + ' kW</text>';
+    // Conceptual process-pump assembly. Its silhouette is illustrative, not
+    // a manufacturer model or an assertion about the selected pump family.
+    body += '<g transform="translate(' + pumpCX + ' ' + pumpY.toFixed(1) + ')">'
+      + '<path d="M-32 25 H87 V32 H-32 Z" fill="#164f7d" stroke="#263d50"/>'
+      + '<path d="M-22 23 L-16 15 H16 L22 25 M48 23 L51 16 H75 L80 25" fill="#24597e" stroke="#263d50"/>'
+      + '<rect x="24" y="-11" width="19" height="22" rx="3" fill="url(#steelG)" stroke="#243747"/>'
+      + '<path d="M-27 -3 C-27 -23 -11 -29 1 -28 L8 -28 L12 -17 C30 -9 32 7 23 19 C14 33 -8 31 -21 22 C-29 16 -32 6 -27 -3Z" fill="url(#caseG)" stroke="#13466b" stroke-width="2"/>'
+      + '<circle cx="-5" cy="1" r="19" fill="url(#caseG)" stroke="#123f63" stroke-width="2"/>'
+      + '<circle cx="-5" cy="1" r="14" fill="none" stroke="#8cb6d0" stroke-width="0.9"/>'
+      + '<path d="M-27 -11 h-5 v22 h5 M-34 -12 h-4 v24 h4 M-9 -28 v-5 h18 v5" fill="url(#steelG)" stroke="#344555" stroke-width="1.4"/>'
+      + '<rect x="42" y="-16" width="43" height="32" rx="6" fill="url(#motorG)" stroke="#263d50" stroke-width="1.4"/>'
+      + '<ellipse cx="85" cy="0" rx="4" ry="15" fill="#7c8f9a" stroke="#263d50"/>'
+      + '<path d="M46 -11 H79 M46 -7 H79 M46 -3 H79 M46 1 H79 M46 5 H79 M46 9 H79 M46 13 H79" stroke="#dce7eb" stroke-width="1" opacity="0.8"/>'
+      + '<rect x="53" y="-22" width="19" height="6" rx="1" fill="#657d8c" stroke="#263d50"/>'
+      + '<path d="M-24 28 h4 m100 0 h4" stroke="#d6e2e7" stroke-width="2"/>';
+    for (var bolt = 0; bolt < 8; bolt++) {
+      var angle = bolt * Math.PI / 4;
+      body += '<circle cx="' + (-5 + 16 * Math.cos(angle)).toFixed(1) + '" cy="' + (1 + 16 * Math.sin(angle)).toFixed(1) + '" r="1.2" fill="#dce7eb" stroke="#24455d" stroke-width="0.5"/>';
+    }
+    body += '</g><text x="' + pumpCX + '" y="' + (pumpY + 42).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#334155">GENERIC PUMP</text>'
+      + '<text x="' + (pumpCX + 62) + '" y="' + (pumpY + 42).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#334155">MOTOR ' + (pOut.stdMotorKw || 0).toFixed(1) + ' kW</text>';
     res(pumpCX - 30, pumpY - 30, 117, 60);
 
     /* Discharge run — same polyline treatment. */
@@ -20090,6 +20106,12 @@ function updateGas3D() {
     var dischargeY = pumpY - 38;
     var disPts = [[pumpCX, pumpY - 28], [pumpCX, dischargeY], [dischLineX, dischargeY], [dischLineX, dischPipeEndY], [700, dischPipeEndY]];
     body += drawPipe(disPts, true, disWidth);
+    // Illustrative connection collars sit at the pump ports, not at invented
+    // valve locations or at calculated pipe-segment positions.
+    body += '<g fill="url(#steelG)" stroke="#344555" stroke-width="1">'
+      + '<rect x="' + (pumpCX - 39) + '" y="' + (pumpY - sucWidth * 0.68).toFixed(1) + '" width="4" height="' + (sucWidth * 1.36).toFixed(1) + '" rx="1"/>'
+      + '<rect x="' + (pumpCX - disWidth * 0.68).toFixed(1) + '" y="' + (pumpY - 33).toFixed(1) + '" width="' + (disWidth * 1.36).toFixed(1) + '" height="4" rx="1"/>'
+      + '</g>';
     for (var di = 1; di < disPts.length; di++) {
       var a1 = disPts[di - 1], b1 = disPts[di];
       res(Math.min(a1[0], b1[0]) - 6, Math.min(a1[1], b1[1]) - 6,
@@ -20214,13 +20236,16 @@ function updateGas3D() {
     T('SCHEMATIC — NOT FOR FABRICATION', 470, 18,
       { size: 9, bold: true, anchor: 'middle', fill: '#475569',
         alt: [{ x: 470, y: 34, anchor: 'middle' }, { x: 470, y: 50, anchor: 'middle' }] });
-    T('Illustrative route and pipe widths (based on nozzle ID); not to scale', 470, 36,
+    T('Illustrative equipment and route; pipe widths use nozzle ID; not to scale', 470, 36,
       { size: 7, anchor: 'middle', fill: '#475569', alt: [{ x: 470, y: 50, anchor: 'middle' }, { x: 470, y: 65, anchor: 'middle' }] });
     /* The sheet is exactly as big as the drawing needs. */
     return '<svg viewBox="' + L.viewBox(14) + '" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"'
       + ' style="display:block;width:100%;height:auto;max-width:820px;background:#f8fafc;border-radius:8px;border:1px solid #cbd5e1;font-family:Arial,Helvetica,sans-serif;">'
       + '<defs><linearGradient id="tankG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#8295a2"/><stop offset="35%" stop-color="#e3eaee"/><stop offset="70%" stop-color="#b8c8d0"/><stop offset="100%" stop-color="#738996"/></linearGradient>'
-      + '<linearGradient id="pumpG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6366f1"/><stop offset="100%" stop-color="#4f46e5"/></linearGradient>'
+      + '<linearGradient id="liquidG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0271a6"/><stop offset="50%" stop-color="#39c4ec"/><stop offset="100%" stop-color="#005f9b"/></linearGradient>'
+      + '<linearGradient id="steelG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#647987"/><stop offset="40%" stop-color="#edf4f6"/><stop offset="100%" stop-color="#617987"/></linearGradient>'
+      + '<linearGradient id="caseG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#075489"/><stop offset="45%" stop-color="#3d9dd1"/><stop offset="100%" stop-color="#06436c"/></linearGradient>'
+      + '<linearGradient id="motorG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#566e7a"/><stop offset="48%" stop-color="#a2b3bb"/><stop offset="100%" stop-color="#3a5361"/></linearGradient>'
       + '<marker id="arrowP" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/></marker></defs>'
       + body + '</svg>';
   }
