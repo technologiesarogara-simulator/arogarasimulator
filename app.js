@@ -20118,8 +20118,53 @@ function updateGas3D() {
           Math.abs(b1[0] - a1[0]) + 12, Math.abs(b1[1] - a1[1]) + 12);
     }
 
-    // Aggregate hydraulic loss data does not specify a physical route. Do not
-    // invent valves, meters, their quantities or positions in this schematic.
+    /* Standard conceptual accessories, arranged in process-flow order on the
+       longest available straight section on each side. The present model stores
+       aggregate loss, not the physical route: these do not alter calculated K. */
+    function longestRun(points) {
+      var best = null;
+      for (var i = 1; i < points.length; i++) {
+        var a = points[i - 1], b = points[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (!best || len > best.len) best = { a: a, b: b, len: len };
+      }
+      return best;
+    }
+    function accessories(points, items, pipeWidth, preferredRun) {
+      var run = preferredRun || longestRun(points);
+      if (!run || run.len < 48) return;
+      var vertical = Math.abs(run.b[1] - run.a[1]) > Math.abs(run.b[0] - run.a[0]);
+      var margin = Math.min(20, run.len * 0.12), available = run.len - 2 * margin;
+      items.forEach(function (item, i) {
+        var t = (margin + available * (i + 0.5) / items.length) / run.len;
+        var x = run.a[0] + (run.b[0] - run.a[0]) * t, y = run.a[1] + (run.b[1] - run.a[1]) * t;
+        var sc = Math.max(0.68, Math.min(1.12, pipeWidth / 10));
+        var group = '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + (vertical ? 90 : 0) + ') scale(' + sc.toFixed(2) + ')">';
+        var metal = ' fill="url(#steelG)" stroke="#344555" stroke-width="1"';
+        if (item === 'GAUGE') {
+          group += '<path d="M0 -4 V-12" stroke="#344555" stroke-width="2"/><circle cx="0" cy="-17" r="5.5" fill="#f8fafc" stroke="#344555" stroke-width="1.8"/><path d="M-2 -16 l2 1 2 -4" fill="none" stroke="#334155" stroke-width="0.8"/>';
+        } else if (item === 'BALL') {
+          group += '<rect x="-9" y="-6" width="18" height="12" rx="4"' + metal + '/><path d="M0 -5 V-11 H8" fill="none" stroke="#175c92" stroke-width="2.5"/>';
+        } else if (item === 'STRAINER') {
+          group += '<path d="M-9 -6 H9 V6 H-9 Z M-3 6 L2 14 H7 L4 6"' + metal + '/><path d="M0 7 l4 5" stroke="#64748b" stroke-width="1"/>';
+        } else if (item === 'CHECK') {
+          group += '<path d="M-10 -6 H10 V6 H-10 Z"' + metal + '/><path d="M-4 0 H4 M1 -3 L4 0 L1 3" fill="none" stroke="#17669d" stroke-width="1.4"/>';
+        } else if (item === 'GLOBE') {
+          group += '<ellipse cx="0" cy="0" rx="9" ry="7"' + metal + '/><path d="M0 -7 V-13 M-6 -13 H6" stroke="#175c92" stroke-width="2"/>';
+        } else {
+          group += '<rect x="-9" y="-6" width="18" height="12" rx="2"' + metal + '/><rect x="-4" y="-11" width="8" height="5" rx="1" fill="#165b8d" stroke="#344555"/>';
+        }
+        group += '<path d="M-10 -7 V7 M10 -7 V7" stroke="#344555" stroke-width="1.5"/></g>';
+        body += group;
+        var textX = x + (vertical ? 26 : 0), textY = y + (vertical ? 2 : (item === 'GAUGE' ? -27 : -17));
+        body += '<text x="' + textX.toFixed(1) + '" y="' + textY.toFixed(1) + '" text-anchor="' + (vertical ? 'start' : 'middle')
+          + '" font-size="5.8" font-weight="bold" fill="#344555">' + item + '</text>';
+        res(x - 12, y - 24, vertical ? 50 : 24, 48);
+      });
+    }
+    accessories(sucPts, ['BALL', 'GAUGE', 'STRAINER'], sucWidth);
+    var dischargeRiserLength = Math.abs(disPts[3][1] - disPts[2][1]);
+    var accessoryRun = dischargeRiserLength >= 80 ? [disPts[2], disPts[3]] : [disPts[3], disPts[4]];
+    accessories(disPts, ['CHECK', 'GLOBE', 'FLOW', 'GAUGE'], disWidth, longestRun(accessoryRun));
 
     // grade line
     body += '<line x1="70" y1="' + gradeY.toFixed(1) + '" x2="740" y2="' + gradeY.toFixed(1) + '" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="6,3"/>';
@@ -20236,7 +20281,7 @@ function updateGas3D() {
     T('SCHEMATIC — NOT FOR FABRICATION', 470, 18,
       { size: 9, bold: true, anchor: 'middle', fill: '#475569',
         alt: [{ x: 470, y: 34, anchor: 'middle' }, { x: 470, y: 50, anchor: 'middle' }] });
-    T('Illustrative equipment and route; pipe widths use nozzle ID; not to scale', 470, 36,
+    T('Standard illustrative fittings; losses not itemized. Pipe widths use nozzle ID; not to scale', 470, 36,
       { size: 7, anchor: 'middle', fill: '#475569', alt: [{ x: 470, y: 50, anchor: 'middle' }, { x: 470, y: 65, anchor: 'middle' }] });
     /* The sheet is exactly as big as the drawing needs. */
     return '<svg viewBox="' + L.viewBox(14) + '" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"'
