@@ -228,6 +228,21 @@ class CustomOrbitControls {
     this.domElement.addEventListener('touchstart', onTouchStart, { passive: true });
     this.domElement.addEventListener('touchmove', onTouchMove, { passive: true });
     this.domElement.addEventListener('touchend', onTouchEnd);
+    this._eventHandlers = { onMouseDown, onMouseMove, onMouseUp, onWheel, onContextMenu, onTouchStart, onTouchMove, onTouchEnd };
+  }
+
+  dispose() {
+    const h = this._eventHandlers;
+    if (!h) return;
+    this.domElement.removeEventListener('mousedown', h.onMouseDown);
+    window.removeEventListener('mousemove', h.onMouseMove);
+    window.removeEventListener('mouseup', h.onMouseUp);
+    this.domElement.removeEventListener('wheel', h.onWheel);
+    this.domElement.removeEventListener('contextmenu', h.onContextMenu);
+    this.domElement.removeEventListener('touchstart', h.onTouchStart);
+    this.domElement.removeEventListener('touchmove', h.onTouchMove);
+    this.domElement.removeEventListener('touchend', h.onTouchEnd);
+    this._eventHandlers = null;
   }
 
   update() {
@@ -21808,6 +21823,10 @@ function updateGas3D() {
 
     return { group: group, rotor: rotor, caseMat: caseMat, flowPath: flowPath, ports: ports };
   }
+
+  // Reference viewer reuses the same procedural pump assemblies as the
+  // selected-pump view. These are illustrative, not vendor dimensions.
+  window.AROPUMPREF3DFactory = { build: pumpLiveArchetypeMesh, environment: typeof buildAroStudioEnvMap === 'function' ? buildAroStudioEnvMap : function () { return null; } };
 
   function initPumpLiveViewer3D(container) {
     container.innerHTML = '';
