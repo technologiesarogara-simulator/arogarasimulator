@@ -20082,10 +20082,11 @@ function updateGas3D() {
       // Layered neutral-metal reflections follow the same centreline through
       // every bend. The line remains schematic, rather than a pipe class.
       return '<path d="' + d + '" fill="none" stroke="#263744" stroke-width="' + width.toFixed(1) + '" stroke-linecap="round" stroke-linejoin="round"' + (arrow ? ' marker-end="url(#arrowP)"' : '') + '/>'
-        + '<path d="' + d + '" fill="none" stroke="#647884" stroke-width="' + (width * 0.83).toFixed(1) + '" stroke-linecap="round" stroke-linejoin="round"/>'
-        + '<path d="' + d + '" fill="none" stroke="#a8bac2" stroke-width="' + (width * 0.65).toFixed(1) + '" stroke-linecap="round" stroke-linejoin="round"/>'
-        + '<path d="' + d + '" fill="none" stroke="#e2eaed" stroke-width="' + (width * 0.36).toFixed(1) + '" stroke-linecap="round" stroke-linejoin="round"/>'
-        + '<path d="' + d + '" fill="none" stroke="#ffffff" stroke-opacity="0.78" stroke-width="' + Math.max(0.7, width * 0.1).toFixed(1) + '" stroke-linecap="round"/>';
+        + '<path d="' + d + '" fill="none" stroke="#455b68" stroke-width="' + (width * 0.88).toFixed(1) + '" stroke-linecap="round" stroke-linejoin="round"/>'
+        + '<path d="' + d + '" fill="none" stroke="#718894" stroke-width="' + (width * 0.74).toFixed(1) + '" stroke-linecap="round" stroke-linejoin="round"/>'
+        + '<path d="' + d + '" fill="none" stroke="#b2c3ca" stroke-width="' + (width * 0.55).toFixed(1) + '" stroke-linecap="round" stroke-linejoin="round"/>'
+        + '<path d="' + d + '" fill="none" stroke="#e5edef" stroke-width="' + (width * 0.31).toFixed(1) + '" stroke-linecap="round" stroke-linejoin="round"/>'
+        + '<path d="' + d + '" fill="none" stroke="#ffffff" stroke-opacity="0.82" stroke-width="' + Math.max(0.7, width * 0.08).toFixed(1) + '" stroke-linecap="round"/>';
     }
     body += drawPipe(sucPts, false, sucWidth);
     for (var si = 1; si < sucPts.length; si++) {
@@ -20156,17 +20157,20 @@ function updateGas3D() {
       items.forEach(function (item, i) {
         var t = (margin + available * (i + 0.5) / items.length) / run.len;
         var x = run.a[0] + (run.b[0] - run.a[0]) * t, y = run.a[1] + (run.b[1] - run.a[1]) * t;
-        var sc = Math.max(0.78, Math.min(1.15, pipeWidth / 11));
+        // Enlarge the fittings where the straight run permits, while leaving
+        // enough space between the two flanged bodies and the nearest elbow.
+        var sc = Math.max(0.45, Math.min(1.45, pipeWidth / 7, Math.max(0.45, (available / items.length - 2) / 36)));
         var rotation = Math.atan2(run.b[1] - run.a[1], run.b[0] - run.a[0]) * 180 / Math.PI;
         var group = '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + rotation.toFixed(1) + ') scale(' + sc.toFixed(2) + ')">';
-        var metal = ' fill="url(#steelG)" stroke="#263d4a" stroke-width="1"';
+        var metal = ' fill="url(#fittingG)" stroke="#263d4a" stroke-width="0.9"';
         // Flange faces, gasket gap and paired studs are drawn on both ends;
         // they are illustrative fittings, not a pressure-class assertion.
         function flange(cx) {
-          return '<rect x="' + (cx - 2.5) + '" y="-10" width="5" height="20" rx="1" fill="url(#flangeG)" stroke="#293d4a" stroke-width="1"/>'
-            + '<path d="M' + (cx-1) + ' -9 V9" stroke="#edf3f4" stroke-width="0.8"/>'
-            + '<circle cx="' + cx + '" cy="-7" r="1.1" fill="#dfe9ed" stroke="#314752" stroke-width="0.5"/>'
-            + '<circle cx="' + cx + '" cy="7" r="1.1" fill="#dfe9ed" stroke="#314752" stroke-width="0.5"/>';
+          return '<rect x="' + (cx - 3) + '" y="-11" width="6" height="22" rx="1.3" fill="url(#flangeG)" stroke="#293d4a" stroke-width="0.9"/>'
+            + '<path d="M' + (cx-1.5) + ' -10 V10 M' + (cx+1.5) + ' -10 V10" stroke="#edf3f4" stroke-width="0.6"/>'
+            + '<circle cx="' + cx + '" cy="-7.4" r="1.35" fill="#dfe9ed" stroke="#314752" stroke-width="0.55"/>'
+            + '<circle cx="' + cx + '" cy="7.4" r="1.35" fill="#dfe9ed" stroke="#314752" stroke-width="0.55"/>'
+            + '<path d="M' + (cx-1) + ' -7.4 h2 M' + (cx-1) + ' 7.4 h2" stroke="#566e7a" stroke-width="0.45"/>';
         }
         if (item === 'BALL') {
           group += '<path d="M-13 -6 H-9 Q-7 -9 0 -9 Q7 -9 9 -6 H13 V6 H9 Q7 9 0 9 Q-7 9 -9 6 H-13Z"' + metal + '/>'
@@ -20189,19 +20193,19 @@ function updateGas3D() {
         }
         group += flange(-15) + flange(15) + '</g>';
         body += group;
-        res(x - 19, y - 23, 38, 45);
-        var textX = x + (vertical ? 28 : 0), textY = y + (vertical ? 2 : -30);
+        res(x - 23 * sc, y - 23 * sc, 46 * sc, 46 * sc);
+        var textX = x + (vertical ? 23 * sc + 8 : 0), textY = y + (vertical ? 2 : -(23 * sc + 8));
         if (L) {
           var alternatives = vertical
-            ? [{ x: x - 28, y: textY, anchor: 'end' }, { x: textX, y: textY - 22, anchor: 'start' }, { x: textX, y: textY + 26, anchor: 'start' }]
+            ? [{ x: x - (23 * sc + 8), y: textY, anchor: 'end' }, { x: textX, y: textY - 22, anchor: 'start' }, { x: textX, y: textY + 26, anchor: 'start' }]
             : [{ x: textX, y: textY - 14, anchor: 'middle' }, { x: textX, y: textY + 44, anchor: 'middle' }];
           var caption = L.text(item, textX, textY, { size: 8, bold: true, anchor: vertical ? 'start' : 'middle', fill: '#344555', alt: alternatives });
           var coords = /<text x="([\d.-]+)" y="([\d.-]+)"/.exec(caption);
           if (coords) {
             var cx = Number(coords[1]), cy = Number(coords[2]) - 3;
             var endX = caption.indexOf('text-anchor="end"') >= 0 ? cx + 3 : (vertical ? cx - 3 : cx);
-            var startX = vertical ? x + (endX < x ? -18 : 18) : x;
-            var startY = vertical ? y : y + (cy < y ? -17 : 17);
+            var startX = vertical ? x + (endX < x ? -20 * sc : 20 * sc) : x;
+            var startY = vertical ? y : y + (cy < y ? -20 * sc : 20 * sc);
             body += '<path d="M' + startX.toFixed(1) + ' ' + startY.toFixed(1) + ' L' + endX.toFixed(1) + ' ' + cy.toFixed(1) + '" fill="none" stroke="#526a78" stroke-width="0.7"/>';
           }
           body += caption;
@@ -20359,6 +20363,7 @@ function updateGas3D() {
       + '<defs><linearGradient id="tankG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#455966"/><stop offset="9%" stop-color="#8398a4"/><stop offset="19%" stop-color="#c9d6dc"/><stop offset="31%" stop-color="#f2f6f7"/><stop offset="47%" stop-color="#a1b1ba"/><stop offset="63%" stop-color="#d7e1e5"/><stop offset="82%" stop-color="#8da1aa"/><stop offset="100%" stop-color="#465d69"/></linearGradient>'
       + '<linearGradient id="liquidG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0271a6"/><stop offset="50%" stop-color="#39c4ec"/><stop offset="100%" stop-color="#005f9b"/></linearGradient>'
       + '<linearGradient id="steelG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#647987"/><stop offset="40%" stop-color="#edf4f6"/><stop offset="100%" stop-color="#617987"/></linearGradient>'
+      + '<linearGradient id="fittingG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#344c5a"/><stop offset="16%" stop-color="#839ba6"/><stop offset="35%" stop-color="#dbe5e8"/><stop offset="48%" stop-color="#f5f9f9"/><stop offset="64%" stop-color="#a4b7bf"/><stop offset="84%" stop-color="#718996"/><stop offset="100%" stop-color="#3a5260"/></linearGradient>'
       + '<linearGradient id="flangeG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3c5361"/><stop offset="40%" stop-color="#d8e4e8"/><stop offset="100%" stop-color="#4a626d"/></linearGradient>'
       + '<linearGradient id="caseG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#075489"/><stop offset="45%" stop-color="#3d9dd1"/><stop offset="100%" stop-color="#06436c"/></linearGradient>'
       + '<linearGradient id="motorG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#566e7a"/><stop offset="48%" stop-color="#a2b3bb"/><stop offset="100%" stop-color="#3a5361"/></linearGradient>'
