@@ -1556,6 +1556,15 @@ function initPump3D(container) {
   const vesselBody = new THREE.Mesh(vesselBodyGeo, vesselBodyMat);
   vesselBody.position.set(vesselX, vesselY + vesselH / 2, 0);
   vesselBody.castShadow = true;
+  // Metal shell rings frame the transparent inspection cutaway. They follow
+  // the same scaled shell mesh when the entered vessel height changes.
+  const shellRingMaterial = new THREE.MeshStandardMaterial({ color: 0x9baeb8, metalness: 0.75, roughness: 0.28 });
+  [-0.49, 0.49].forEach(function (fraction) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(vesselR, 0.018, 8, 48), shellRingMaterial);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = vesselH * fraction;
+    vesselBody.add(ring);
+  });
   pump3D.vesselBody = vesselBody;
   pump3D.scene.add(vesselBody);
 
@@ -5523,7 +5532,18 @@ function runActualPumpCalculations(isApplyAction) {
           console.warn('Pump ' + name + ' unavailable:', err);
         }
       }
+      var arrangementView = document.getElementById('pump-arrangement-view-status');
+      if (arrangementView) {
+        var actualArrangement = Hs < 0 ? 'SUCTION LIFT' : 'FLOODED SUCTION';
+        arrangementView.textContent = 'Selected: ' + pumpTankModeLabel(tankMode)
+          + ' | Entered elevations: ' + actualArrangement + ' (static head ' + fromSIDisplay('length-m', Hs, 2) + ').'
+          + (tankArrangementOk ? '' : ' CONFLICT: change vessel level or pump centreline, or select the matching arrangement. Geometry is not changed automatically.');
+        arrangementView.style.color = tankArrangementOk ? '#164e63' : '#991b1b';
+        arrangementView.style.background = tankArrangementOk ? '#e0f2fe' : '#fef2f2';
+        arrangementView.style.border = '1px solid ' + (tankArrangementOk ? '#7dd3fc' : '#f87171');
+      }
       if (typeof updatePump3DFromResults === 'function') presentPart('3D visualization', function () { updatePump3DFromResults(); });
+      if (window.ARODWG && typeof window.ARODWG.refresh === 'function') presentPart('2D drawing', function () { window.ARODWG.refresh('pump'); });
       if (typeof drawPumpChart === 'function') presentPart('flow chart', function () { drawPumpChart(designVolFlow, diffHeadCal, Hstat); });
       if (typeof drawPumpCharacteristicCurve === 'function') presentPart('characteristic curve', function () { drawPumpCharacteristicCurve(designVolFlow, diffHeadCal, Hstat); });
       if (typeof drawPumpCavitationCharts === 'function') presentPart('NPSH charts', function () { drawPumpCavitationCharts(window.state.pump.inputs, window.state.pump.results); });
@@ -20016,10 +20036,14 @@ function updateGas3D() {
     // legs or excavation
     if (!isNegativeEl && vesselBaseY < gradeY - 12) {
       var legL = vesselMidX - tankWidth * 0.4, legR = vesselMidX + tankWidth * 0.4;
-      body += '<path d="M' + legL + ' ' + (vesselBaseY + 8).toFixed(1) + ' V' + gradeY.toFixed(1) + ' M' + legR + ' ' + (vesselBaseY + 8).toFixed(1) + ' V' + gradeY.toFixed(1)
-        + '" stroke="#536676" stroke-width="8"/><path d="M' + legL + ' ' + (vesselBaseY + 8).toFixed(1) + ' V' + gradeY.toFixed(1) + ' M' + legR + ' ' + (vesselBaseY + 8).toFixed(1) + ' V' + gradeY.toFixed(1)
+      // The support centres intersect the quadratic bottom head at t=.1 and
+      // t=.9: y = base + 2*23*t*(1-t). Start slightly inside the head so
+      // antialiasing cannot leave a visible gap at the connection.
+      var legTop = vesselBaseY + 2 * 23 * 0.1 * 0.9 - 1;
+      body += '<path data-tank-support="true" d="M' + legL + ' ' + legTop.toFixed(1) + ' V' + gradeY.toFixed(1) + ' M' + legR + ' ' + legTop.toFixed(1) + ' V' + gradeY.toFixed(1)
+        + '" stroke="#405661" stroke-width="8"/><path d="M' + legL + ' ' + legTop.toFixed(1) + ' V' + gradeY.toFixed(1) + ' M' + legR + ' ' + legTop.toFixed(1) + ' V' + gradeY.toFixed(1)
         + '" stroke="#dce6ea" stroke-width="2"/><path d="M' + (legL-9) + ' ' + gradeY.toFixed(1) + ' h18 M' + (legR-9) + ' ' + gradeY.toFixed(1) + ' h18" stroke="#344555" stroke-width="4"/>';
-      res(96, vesselBaseY + 8, 88, gradeY - vesselBaseY - 8, true);
+      res(96, legTop, 88, gradeY - legTop, true);
     } else if (isNegativeEl) {
       body += '<rect x="72" y="' + gradeY.toFixed(1) + '" width="136" height="' + (vesselBaseY + 16 - gradeY).toFixed(1)
         + '" fill="rgba(220,38,38,0.06)" stroke="#dc2626" stroke-width="1" stroke-dasharray="4,2"/>';
@@ -20286,6 +20310,16 @@ function updateGas3D() {
 
     var T = function (str, x, y, o) { body += L.text(str, x, y, o); };
     var BOX = function (lines, x, y, o) { body += L.box(lines, x, y, o); };
+
+    var selectedArrangement = pIn.tankMode || pIn.sucSourceType || 'open_flooded';
+    var selectedText = selectedArrangement === 'open_lift' ? 'OPEN TANK — SUCTION LIFT'
+      : selectedArrangement === 'closed_tank' ? 'CLOSED TANK' : 'OPEN TANK — FLOODED SUCTION';
+    var actualText = staticHead < 0 ? 'SUCTION LIFT' : 'FLOODED SUCTION';
+    BOX([{ t: 'SELECTED: ' + selectedText, bold: true, size: 8 },
+         { t: 'ELEVATIONS SHOW: ' + actualText + ' | Hs = ' + Lm(staticHead, 2), size: 8 }],
+        15, 60, { fill: pOut.tankArrangementOk === false ? '#fef2f2' : '#eff6ff',
+          stroke: pOut.tankArrangementOk === false ? '#dc2626' : '#60a5fa', rx: 4,
+          alt: [{ x: 15, y: 82 }, { x: 250, y: 60 }, { x: 15, y: 105 }] });
 
     if (pOut.tankArrangementOk === false) {
       BOX([{ t: 'REVIEW: tank arrangement conflicts with entered liquid and pump elevations', bold: true, size: 8, fill: '#b91c1c' }],

@@ -24,12 +24,17 @@ function run(name,input,result,checks) {
   assert(svg.includes('SCHEMATIC — NOT FOR FABRICATION'), name + ': missing basis');
   checks(svg); console.log('PASS ' + name);
 }
-run('open flooded',{}, {}, s => {assert(s.includes('Static Head = 2.50 m'));assert(s.includes('= 3.0 m'));assert(s.includes('Open / Atmospheric'));});
-run('open suction lift underground',{tankMode:'open_lift',zVessel:-3,vesselHeight:2,lll:-2,zPump:1},{Hs:-3},s=>{assert(s.includes('Static Head = -3.00 m'));assert(s.includes('(buried)'));assert(s.includes('UNDERGROUND'));assert(s.includes('rotate(-90.0)'));});
+run('open flooded',{}, {}, s => {assert(s.includes('Static Head = 2.50 m'));assert(s.includes('= 3.0 m'));assert(s.includes('Open / Atmospheric'));assert(s.includes('SELECTED: OPEN TANK — FLOODED SUCTION'));assert(s.includes('ELEVATIONS SHOW: FLOODED SUCTION'));});
+run('open suction lift underground',{tankMode:'open_lift',zVessel:-3,vesselHeight:2,lll:-2,zPump:1},{Hs:-3},s=>{assert(s.includes('Static Head = -3.00 m'));assert(s.includes('(buried)'));assert(s.includes('UNDERGROUND'));assert(s.includes('rotate(-90.0)'));assert(s.includes('ELEVATIONS SHOW: SUCTION LIFT'));});
 run('closed pressurised',{tankMode:'closed_tank',vesselPressG:2,vesselPressA:3.013}, {}, s=>{assert(s.includes('2.0 bar (G)'));assert(!s.includes('Open / Atmospheric'));});
 run('closed vacuum with lift',{tankMode:'closed_tank',vesselPressG:-.5,vesselPressA:.513,lll:-1,zPump:1},{Hs:-2},s=>{assert(s.includes('-0.5 bar (G)'));assert(s.includes('Static Head = -2.00 m'));});
 run('grade is an independent elevation',{zGrade:10,zVessel:8,vesselHeight:4,lll:10,zPump:11},{Hs:-1},s=>{assert(s.includes('Plant Grade (10.0 m)'));assert(s.includes('(buried)'));assert(s.includes('Static Head = -1.00 m'));});
-run('configuration conflict',{}, {tankArrangementOk:false},s=>assert(s.includes('conflicts with entered liquid')));
+run('configuration conflict',{tankMode:'open_lift'}, {tankArrangementOk:false},s=>{assert(s.includes('conflicts with entered liquid'));assert(s.includes('SELECTED: OPEN TANK — SUCTION LIFT'));assert(s.includes('ELEVATIONS SHOW: FLOODED SUCTION'));});
+run('support legs connect to curved vessel head',{}, {},s=>{
+  const baseY=Number((s.match(/data-vessel-base-y="([\d.]+)"/)||[])[1]);
+  const supportY=Number((s.match(/data-tank-support="true" d="M[\d.]+ ([\d.]+) V/)||[])[1]);
+  assert(Math.abs(supportY-(baseY+2*23*.1*.9-1))<0.1);
+});
 run('77 m discharge preserves 5 m supports and shell height',
   {zVessel:5,vesselHeight:5,lllPercent:77,lll:8.85,zPump:5,zDisch:77}, {Hs:3.85}, s=>{
     const attr = name => Number((s.match(new RegExp('data-' + name + '="([\\d.]+)"')) || [])[1]);
