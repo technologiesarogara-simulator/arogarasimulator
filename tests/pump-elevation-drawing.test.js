@@ -30,6 +30,15 @@ run('closed pressurised',{tankMode:'closed_tank',vesselPressG:2,vesselPressA:3.0
 run('closed vacuum with lift',{tankMode:'closed_tank',vesselPressG:-.5,vesselPressA:.513,lll:-1,zPump:1},{Hs:-2},s=>{assert(s.includes('-0.5 bar (G)'));assert(s.includes('Static Head = -2.00 m'));});
 run('grade is an independent elevation',{zGrade:10,zVessel:8,vesselHeight:4,lll:10,zPump:11},{Hs:-1},s=>{assert(s.includes('Plant Grade (10.0 m)'));assert(s.includes('(buried)'));assert(s.includes('Static Head = -1.00 m'));});
 run('configuration conflict',{}, {tankArrangementOk:false},s=>assert(s.includes('conflicts with entered liquid')));
+run('77 m discharge preserves 5 m supports and shell height',
+  {zVessel:5,vesselHeight:5,lllPercent:77,lll:8.85,zPump:5,zDisch:77}, {Hs:3.85}, s=>{
+    const attr = name => Number((s.match(new RegExp('data-' + name + '="([\\d.]+)"')) || [])[1]);
+    const grade=attr('grade-y'), pump=attr('pump-y'), base=attr('vessel-base-y'), top=attr('vessel-top-y');
+    assert(grade-pump >= 100, '5 m pump elevation is visible above grade');
+    assert(Math.abs(base-pump) < 0.01, 'tank bottom and pump CL have equal elevations');
+    assert(Math.abs((base-top)-(grade-pump)) < 0.01, '5 m shell and 5 m support use the same local elevation scale');
+    assert(s.includes('data-discharge-break="true"') && s.includes('Discharge riser shortened at break'));
+  });
 run('fittings disabled or changed',{schematicFittings:{ball:true,suctionKind:'GLOBE',strainer:false,check:false,globe:false}}, {},s=>{assert(!s.includes('>STRAINER</text>'));assert(!s.includes('>CHECK</text>'));assert(s.includes('>GLOBE</text>'));});
 for (const [a,b] of [[6,4],[4,2],[2,3]]) {
   run('independent NPS '+a+'/'+b,{schematicPipe:{suction:{nps:a},discharge:{nps:b}}}, {},s=>{

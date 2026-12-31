@@ -1430,7 +1430,7 @@ function initPump3D(container) {
   const pumpY = pump3D.pumpCL * 0.5;             // pump centreline
   const vesselX = -1.2;
   const pumpX = 1.0;
-  const elbowY = pumpY + 0.15;
+  const elbowY = pumpY;
 
   // ========== GROUND PLANE (Plant Grade) ==========
   const groundGeo = new THREE.PlaneGeometry(12, 8);
@@ -1551,8 +1551,8 @@ function initPump3D(container) {
   const vesselH = 1.8;
 
   // Vessel body (semi-transparent so liquid is visible)
-  const vesselBodyGeo = new THREE.CylinderGeometry(vesselR, vesselR, vesselH, 24);
-  const vesselBodyMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.25, metalness: 0.6, transparent: true, opacity: 0.35 });
+  const vesselBodyGeo = new THREE.CylinderGeometry(vesselR, vesselR, vesselH, 48);
+  const vesselBodyMat = new THREE.MeshStandardMaterial({ color: 0xc7d3d9, roughness: 0.22, metalness: 0.72, transparent: true, opacity: 0.48, depthWrite: false });
   const vesselBody = new THREE.Mesh(vesselBodyGeo, vesselBodyMat);
   vesselBody.position.set(vesselX, vesselY + vesselH / 2, 0);
   vesselBody.castShadow = true;
@@ -1728,6 +1728,19 @@ function initPump3D(container) {
   const cvFlangeBot = new THREE.Mesh(cvFlangeGeo, cvFlangeMat);
   cvFlangeBot.position.y = -0.1;
   checkValveGroup.add(cvFlangeBot);
+  function addFlangeBolts(group, topY, bottomY) {
+    const boltGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.02, 6);
+    const boltMat = new THREE.MeshStandardMaterial({ color: 0xd6e0e4, metalness: 0.9, roughness: 0.25 });
+    [topY + 0.026, bottomY - 0.026].forEach(function (y) {
+      for (let i = 0; i < 8; i++) {
+        const angle = i * Math.PI / 4;
+        const bolt = new THREE.Mesh(boltGeo, boltMat);
+        bolt.position.set(Math.cos(angle) * pipeR * 1.95, y, Math.sin(angle) * pipeR * 1.95);
+        group.add(bolt);
+      }
+    });
+  }
+  addFlangeBolts(checkValveGroup, 0.1, -0.1);
   const cvBodyMat = new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.7, roughness: 0.3 });
   const cvBody = new THREE.Mesh(new THREE.CylinderGeometry(pipeR * 1.8, pipeR * 1.8, 0.2, 16), cvBodyMat);
   checkValveGroup.add(cvBody);
@@ -1755,6 +1768,7 @@ function initPump3D(container) {
   const gvFlangeBot = new THREE.Mesh(cvFlangeGeo.clone(), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, metalness: 0.8, roughness: 0.25 }));
   gvFlangeBot.position.y = -0.12;
   globeValveGroup.add(gvFlangeBot);
+  addFlangeBolts(globeValveGroup, 0.12, -0.12);
   // Bonnet (cylindrical top)
   const gvBonnet = new THREE.Mesh(new THREE.CylinderGeometry(pipeR * 0.8, pipeR * 1.2, 0.15, 12), new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.7, roughness: 0.3 }));
   gvBonnet.position.set(pipeR * 1.8 + 0.08, 0, 0);
@@ -1789,6 +1803,7 @@ function initPump3D(container) {
   const fmFlangeBot = new THREE.Mesh(cvFlangeGeo.clone(), fmFlangeMat);
   fmFlangeBot.position.y = -0.15;
   flowMeterGroup.add(fmFlangeBot);
+  addFlangeBolts(flowMeterGroup, 0.15, -0.15);
   // Digital display box (shows flow rate)
   const fmDisplayGeo = new THREE.BoxGeometry(0.22, 0.14, 0.06);
   const fmDisplayMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0ea5e9, emissiveIntensity: 0.5 });
@@ -1820,26 +1835,8 @@ function initPump3D(container) {
   pump3D.scene.add(makeLabel('FLOW METER', [disX + 1.0, elbowY + 1.6, 0], '#0ea5e9'));
   pump3D.flowMeterLabel = pump3D.scene.children[pump3D.scene.children.length - 1];
 
-  // ========== DISCHARGE LINE SPACERS (elbow to check valve to globe valve to flow meter) ==========
-  // Measured on the running scene: the check valve, globe valve and flow
-  // meter were each a separate group positioned on the same vertical line
-  // (disX, 0) at elbowY+0.5 / +1.0 / +1.6, with nothing built between them
-  // — the gap between one flanged end and the next was empty space, so the
-  // line read as four instruments standing on their own posts rather than
-  // one pipe carrying flow through all of them. Each gap below is a real
-  // pipe run sized to the flange-to-flange clearance actually measured
-  // between the neighbouring groups, at the same radius and material as
-  // the discharge riser it continues.
-  function dischargeSpacer(y0, y1) {
-    var len = y1 - y0;
-    if (len <= 0.01) return;
-    var seg = createPipeMesh(pipeR * 0.85, len, 0x607d8b, 0.7);
-    seg.position.set(disX, (y0 + y1) / 2, 0);
-    pump3D.scene.add(seg);
-  }
-  dischargeSpacer(elbowY, elbowY + 0.5 - 0.12);            // riser top -> check valve
-  dischargeSpacer(elbowY + 0.5 + 0.12, elbowY + 1.0 - 0.14); // check valve -> globe valve
-  dischargeSpacer(elbowY + 1.0 + 0.14, elbowY + 1.6 - 0.17); // globe valve -> flow meter
+  // The continuous dischargePipe already joins the instruments. Fixed
+  // spacer meshes would remain behind when the riser moves or resizes.
 
   // ========== PUMP CENTRELINE MARKER (vertical line from grade to pump shaft) ==========
   const clHeight = elbowY;
@@ -2218,6 +2215,17 @@ function stopCavitationAlarm() {
   pumpAudio.cavitation = false;
 }
 
+// Place each illustrative inline fitting on the same centreline as its pipe.
+function placePumpInlineComponents(scene, disX, elbowY, length, radialScale) {
+  var axialScale = Math.min(radialScale, length * 0.70);
+  [['checkValve', 0.25], ['globeValve', 0.50], ['flowMeter', 0.75]].forEach(function (item) {
+    var component = scene[item[0]];
+    if (!component) return;
+    component.position.set(disX, elbowY + length * item[1], 0);
+    component.scale.set(radialScale, axialScale, radialScale);
+  });
+}
+
 // --- Dynamic 3D Pump Update from Calculation Results ---
 
 function updatePump3DFromResults() {
@@ -2250,9 +2258,10 @@ function updatePump3DFromResults() {
   const vesselH = shellHeightM * 0.5;
   const vesselX = -1.2;
   const pumpX = 1.0;
-  const vesselY = vesselEl * 0.5;
-  const pumpY = pumpCL * 0.5;
-  const elbowY = pumpY + 0.15;
+  const gradeEl = Number.isFinite(inp.zGrade) ? inp.zGrade : 0;
+  const vesselY = (vesselEl - gradeEl) * 0.5;
+  const pumpY = (pumpCL - gradeEl) * 0.5;
+  const elbowY = pumpY;
   pump3D.vesselYWorld = vesselY;
   // An opaque grade plane hides a buried vessel from the normal camera.
   // Keep the datum line, but reveal below-grade equipment in this schematic.
@@ -2333,7 +2342,7 @@ function updatePump3DFromResults() {
   // into the pump) — exact geometry, no random/disconnected stubs.
   if (pump3D.suctionPipeV) {
     const defaultVesselY = 5 * 0.5;
-    const defaultElbowY = 0.75 * 0.5 + 0.15;
+    const defaultElbowY = 0.75 * 0.5;
     const defaultSucVLen = defaultVesselY - defaultElbowY;
     const newSucVLen = Math.max(0.1, Math.abs(vesselY - elbowY));
     pump3D.suctionPipeV.scale.y = newSucVLen / Math.max(defaultSucVLen, 0.1);
@@ -2367,7 +2376,7 @@ function updatePump3DFromResults() {
 
   // Move concrete base pad — stays on ground but height extends to pump CL
   if (pump3D.baseMesh) {
-    var baseHeight = Math.max(0.2, pumpY);
+    var baseHeight = Math.max(0.2, pumpY - 0.45);
     pump3D.baseMesh.scale.y = baseHeight / 0.2;
     pump3D.baseMesh.position.set(pumpX + 0.2, baseHeight / 2, 0);
   }
@@ -2401,8 +2410,9 @@ function updatePump3DFromResults() {
   const baseNozzleId = 26.6;
   const sucNozzleVisual = r.checkSucNozzle || r.sucNozzle;
   const disNozzleVisual = r.checkDisNozzle || r.disNozzle;
-  const sucId = sucNozzleVisual ? sucNozzleVisual.id : baseNozzleId;
-  const disId = disNozzleVisual ? disNozzleVisual.id : baseNozzleId;
+  const selectedLine = inp.schematicPipe || {};
+  const sucId = selectedLine.suction && selectedLine.suction.id > 0 ? selectedLine.suction.id : (sucNozzleVisual ? sucNozzleVisual.id : baseNozzleId);
+  const disId = selectedLine.discharge && selectedLine.discharge.id > 0 ? selectedLine.discharge.id : (disNozzleVisual ? disNozzleVisual.id : baseNozzleId);
   const sucScale = Math.max(0.4, Math.min(3.5, sucId / baseNozzleId));
   const disScale = Math.max(0.3, Math.min(3.0, disId / baseNozzleId));
 
@@ -2548,7 +2558,7 @@ function updatePump3DFromResults() {
   // Transparent pipe walls reveal the fluid inside; particle radius remains
   // smaller than the smallest displayed bore even for small duty nozzles.
   [pump3D.suctionPipeV,pump3D.suctionPipeH,pump3D.dischargePipe].forEach(function(pipe){
-    if(pipe&&pipe.material){pipe.material.transparent=true;pipe.material.opacity=0.3;pipe.material.depthWrite=false;}
+    if(pipe&&pipe.material){pipe.material.transparent=true;pipe.material.opacity=0.58;pipe.material.depthWrite=false;pipe.material.metalness=0.75;pipe.material.roughness=0.25;}
   });
   pump3D.particles.forEach(function(p){p.scale.setScalar(Math.min(1,Math.min(sucScale,disScale)));updatePumpParticlePosition(p);});
   const sucHLenFixed = sucX - vesselX;
@@ -2575,9 +2585,7 @@ function updatePump3DFromResults() {
   var cvY = elbowY + newDisLen * 0.25;
   var gvY = elbowY + newDisLen * 0.5;
   var fmY = elbowY + newDisLen * 0.75;
-  if (pump3D.checkValve) pump3D.checkValve.position.y = cvY;
-  if (pump3D.globeValve) pump3D.globeValve.position.y = gvY;
-  if (pump3D.flowMeter) pump3D.flowMeter.position.y = fmY;
+  placePumpInlineComponents(pump3D, disX, elbowY, newDisLen, disScale);
   var inlineLabelOffset = Math.max(0.45, 1.0 * disScale);
   if (pump3D.checkValveLabel) pump3D.checkValveLabel.position.set(disX + inlineLabelOffset, cvY, 0);
   if (pump3D.globeValveLabel) pump3D.globeValveLabel.position.set(disX + inlineLabelOffset, gvY, 0);
@@ -2601,10 +2609,10 @@ function updatePump3DFromResults() {
 
   // --- Update pump centreline vertical line ---
   if (pump3D.centrelineLine) {
-    var initCLH = 0.75 * 0.5 + 0.15;
-    var clH = Math.max(0.05, elbowY);
+    var initCLH = 0.75 * 0.5;
+    var clH = Math.max(0.05, Math.abs(elbowY));
     pump3D.centrelineLine.scale.y = clH / Math.max(0.05, initCLH);
-    pump3D.centrelineLine.position.y = clH / 2;
+    pump3D.centrelineLine.position.y = elbowY / 2;
   }
   if (pump3D.centrelineTick) {
     pump3D.centrelineTick.position.y = elbowY;
@@ -19921,14 +19929,26 @@ function updateGas3D() {
     var vesselMidX = 140, pumpCX = 420;
     var Y_TOP = 120, Y_BOT = 430;
     var vesselHm = vesselShellHeight > 0 ? vesselShellHeight : Math.max(2, (lll - vesselEl) * 1.2);
-    var loEl = Math.min(gradeEl, vesselEl, lll, centreEl, dischEl);
-    var hiEl = Math.max(gradeEl + 0.5, vesselEl + vesselHm, lll, centreEl, dischEl);
+    var localLo = Math.min(gradeEl, vesselEl, lll, centreEl);
+    var localHi = Math.max(gradeEl + 0.5, vesselEl + vesselHm, lll, centreEl);
+    var localSpan = Math.max(localHi - localLo, 0.5);
+    // A distant discharge datum must not shrink the vessel and its supports
+    // into the pump symbol. Compress only the remote riser, with an explicit
+    // break mark; all vessel, liquid and pump elevations retain one scale.
+    var upperBreak = dischEl > localHi + Math.max(12, localSpan * 2);
+    var lowerBreak = dischEl < localLo - Math.max(12, localSpan * 2);
+    var loEl = lowerBreak ? localLo : Math.min(localLo, dischEl);
+    var hiEl = upperBreak ? localHi : Math.max(localHi, dischEl);
     var spanEl = Math.max(hiEl - loEl, 0.5);
     var pxPerM = Math.min(34, (Y_BOT - Y_TOP) / spanEl);
     // Collapse excess vertical whitespace for short installations while
     // preserving one common scale for every engineering elevation.
-    Y_BOT = Y_TOP + spanEl * pxPerM;
-    var Y = function (el) { return Y_BOT - (el - loEl) * pxPerM; };
+    Y_BOT = Y_TOP + (upperBreak ? 130 : 0) + spanEl * pxPerM;
+    var Y = function (el) {
+      if (upperBreak && el > hiEl) return Y_BOT - spanEl * pxPerM - 130 * (el - hiEl) / (dischEl - hiEl);
+      if (lowerBreak && el < loEl) return Y_BOT + 130 * (loEl - el) / (loEl - dischEl);
+      return Y_BOT - (el - loEl) * pxPerM;
+    };
 
     var gradeY = Y(gradeEl);
     var vesselBaseY = Y(vesselEl);
@@ -20228,6 +20248,20 @@ function updateGas3D() {
     var accessoryRun = dischargeRiserLength >= 80 ? [disPts[2], disPts[3]] : [disPts[3], disPts[4]];
     accessories(disPts, dischargeFittings, disWidth, longestRun(accessoryRun));
 
+    if (upperBreak || lowerBreak) {
+      // Between the two normally spaced inline fittings, so the mark does
+      // not run through a valve body even on the compressed riser.
+      var breakY = (disPts[2][1] + disPts[3][1]) / 2;
+      // Two transverse slashes indicate the omitted riser length.
+      body += '<path d="M' + (dischLineX - disWidth) + ' ' + (breakY - 5).toFixed(1)
+        + ' l' + (disWidth * 2) + ' -5 M' + (dischLineX - disWidth) + ' ' + (breakY + 4).toFixed(1)
+        + ' l' + (disWidth * 2) + ' -5" fill="none" stroke="#fff" stroke-width="5"/>'
+        + '<path d="M' + (dischLineX - disWidth) + ' ' + (breakY - 5).toFixed(1)
+        + ' l' + (disWidth * 2) + ' -5 M' + (dischLineX - disWidth) + ' ' + (breakY + 4).toFixed(1)
+        + ' l' + (disWidth * 2) + ' -5" fill="none" stroke="#334155" stroke-width="1.3"/>';
+      res(dischLineX - disWidth - 2, breakY - 13, disWidth * 2 + 4, 20);
+    }
+
     // grade line
     body += '<line x1="70" y1="' + gradeY.toFixed(1) + '" x2="740" y2="' + gradeY.toFixed(1) + '" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="6,3"/>';
     res(70, gradeY - 2, 670, 4);
@@ -20353,12 +20387,16 @@ function updateGas3D() {
     T('SCHEMATIC — NOT FOR FABRICATION', 470, 18,
       { size: 9, bold: true, anchor: 'middle', fill: '#475569',
         alt: [{ x: 470, y: 34, anchor: 'middle' }, { x: 470, y: 50, anchor: 'middle' }] });
+    if (upperBreak || lowerBreak) T('Discharge riser shortened at break; elevation value is unchanged.', 470, 68,
+      { size: 8, bold: true, anchor: 'middle', fill: '#9a3412', alt: [{ x: 470, y: 84, anchor: 'middle' }] });
     T('Illustrative fittings; losses entered separately. Pipe widths use line NPS where calculated, else nozzle NPS; not to scale.', 470, 36,
       { size: 7, anchor: 'middle', fill: '#475569', alt: [{ x: 470, y: 50, anchor: 'middle' }, { x: 470, y: 65, anchor: 'middle' }] });
     T(vesselShellHeight > 0 ? 'Vessel diameter and equipment geometry are illustrative.' : 'Vessel dimensions are illustrative; shell height was not provided.', 470, 52,
       { size: 7, anchor: 'middle', fill: '#475569', alt: [{ x: 470, y: 68, anchor: 'middle' }, { x: 470, y: 84, anchor: 'middle' }] });
     /* The sheet is exactly as big as the drawing needs. */
-    return '<svg viewBox="' + L.viewBox(14) + '" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"'
+    return '<svg data-grade-y="' + gradeY.toFixed(2) + '" data-pump-y="' + pumpY.toFixed(2)
+      + '" data-vessel-base-y="' + vesselBaseY.toFixed(2) + '" data-vessel-top-y="' + vesselTopY.toFixed(2)
+      + '" data-discharge-break="' + (upperBreak || lowerBreak) + '" viewBox="' + L.viewBox(14) + '" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"'
       + ' style="display:block;width:100%;height:auto;max-height:calc(100vh - 210px);background:#f8fafc;border-radius:8px;border:1px solid #cbd5e1;font-family:Arial,Helvetica,sans-serif;">'
       + '<defs><linearGradient id="tankG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#455966"/><stop offset="9%" stop-color="#8398a4"/><stop offset="19%" stop-color="#c9d6dc"/><stop offset="31%" stop-color="#f2f6f7"/><stop offset="47%" stop-color="#a1b1ba"/><stop offset="63%" stop-color="#d7e1e5"/><stop offset="82%" stop-color="#8da1aa"/><stop offset="100%" stop-color="#465d69"/></linearGradient>'
       + '<linearGradient id="liquidG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0271a6"/><stop offset="50%" stop-color="#39c4ec"/><stop offset="100%" stop-color="#005f9b"/></linearGradient>'

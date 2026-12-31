@@ -12,7 +12,8 @@
     "electron:build": "python3 build_dist.py && electron-builder --win",
     "test:sthe": "node tests/sthe-regression.test.js",
     "test:pump-operating": "node tests/pump-operating.test.js",
-    "test:pump-review": "node tests/pump-operating.test.js && node tests/pump-flow-routing.test.js"
+    "test:pump-review": "node tests/pump-operating.test.js && node tests/pump-flow-routing.test.js",
+    "test:pump-geometry": "node tests/pump-elevation-drawing.test.js && node tests/pump-inline-placement.test.js"
   },
   "keywords": [],
   "author": "",
