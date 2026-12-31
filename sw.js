@@ -8,7 +8,7 @@
    Bump CACHE on each release so old assets are cleared. */
 /* R5 is intentionally a new cache namespace.  A chart-control change must
    never be masked by an earlier installed PWA worker. */
-var CACHE = 'arogara-v164-pump-arrangement-support';
+var CACHE = 'arogara-v165-pump-studio-cutaway';
 var APP_ROOT = new URL('./', self.registration.scope).pathname;
 var SHELL = ['', 'index.html', 'manifest.json',
   'icon-192.png', 'icon-512.png', 'icon-512-maskable.png'].map(function (p) { return APP_ROOT + p; });

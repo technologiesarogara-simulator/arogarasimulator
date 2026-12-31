@@ -1329,6 +1329,8 @@ function showPumpLoopFallback(container) {
   if (!container) return;
   if (pump3D.animationId != null) cancelAnimationFrame(pump3D.animationId);
   if (pump3D.controls && pump3D.controls.dispose) pump3D.controls.dispose();
+  if (pump3D.studioEnvironment && pump3D.studioEnvironment.dispose) pump3D.studioEnvironment.dispose();
+  pump3D.studioEnvironment = null;
   if (pump3D.renderer && pump3D.renderer.dispose) pump3D.renderer.dispose();
   pump3D.animationId = null; pump3D.controls = null; pump3D.renderer = null; pump3D.scene = null;
   container.replaceChildren();
@@ -1347,7 +1349,7 @@ function showPumpLoopFallback(container) {
 
 // Helper: create a pipe segment (cylinder between two Y-positions or along an axis)
 function createPipeMesh(radius, length, color, opacity) {
-  const geo = new THREE.CylinderGeometry(radius, radius, length, 16);
+  const geo = new THREE.CylinderGeometry(radius, radius, length, 32);
   const mat = new THREE.MeshStandardMaterial({
     color: color || 0x607d8b,
     metalness: 0.7, roughness: 0.3,
@@ -1390,6 +1392,34 @@ function initPump3D(container) {
   if ('outputColorSpace' in pump3D.renderer && THREE.SRGBColorSpace) pump3D.renderer.outputColorSpace = THREE.SRGBColorSpace;
   else if (THREE.sRGBEncoding) pump3D.renderer.outputEncoding = THREE.sRGBEncoding;
   container.appendChild(pump3D.renderer.domElement);
+
+  // A generated studio environment gives metallic equipment broad reflected
+  // highlights without external images or a second WebGL context. It affects
+  // appearance only; geometry and hydraulic results remain independent.
+  if (THREE.PMREMGenerator) {
+    let generator, studio;
+    try {
+      studio = new THREE.Scene();
+      studio.background = new THREE.Color(0x56636b);
+      const panelGeo = new THREE.BoxGeometry(1, 1, 1);
+      const panelMat = new THREE.MeshBasicMaterial({ color: 0xcbd7dc });
+      [[-4, 2, 0, 0.2, 5, 6], [4, 3, 1, 0.2, 5, 4],
+       [0, 6, 0, 7, 0.2, 5], [0, 2, -5, 5, 4, 0.2]].forEach(function (p) {
+        const panel = new THREE.Mesh(panelGeo, panelMat);
+        panel.position.set(p[0], p[1], p[2]);
+        panel.scale.set(p[3], p[4], p[5]);
+        studio.add(panel);
+      });
+      generator = new THREE.PMREMGenerator(pump3D.renderer);
+      pump3D.studioEnvironment = generator.fromScene(studio, 0.02);
+      pump3D.scene.environment = pump3D.studioEnvironment.texture;
+      panelGeo.dispose(); panelMat.dispose();
+    } catch (err) {
+      console.warn('Pump studio reflections unavailable:', err);
+    } finally {
+      if (generator) generator.dispose();
+    }
+  }
 
   pump3D.controls = new CustomOrbitControls(pump3D.camera, pump3D.renderer.domElement);
   // No damping/inertia — the view must stop dead when the user releases the
@@ -1550,9 +1580,10 @@ function initPump3D(container) {
   const vesselR = 0.5;
   const vesselH = 1.8;
 
-  // Vessel body (semi-transparent so liquid is visible)
-  const vesselBodyGeo = new THREE.CylinderGeometry(vesselR, vesselR, vesselH, 48);
-  const vesselBodyMat = new THREE.MeshStandardMaterial({ color: 0xc7d3d9, roughness: 0.22, metalness: 0.72, transparent: true, opacity: 0.48, depthWrite: false });
+  // A true open-sector cutaway reveals liquid while preserving an opaque,
+  // reflective shell. The missing sector is illustrative, not a vessel opening.
+  const vesselBodyGeo = new THREE.CylinderGeometry(vesselR, vesselR, vesselH, 64, 1, true, Math.PI / 4 + 0.60, Math.PI * 2 - 1.20);
+  const vesselBodyMat = new THREE.MeshStandardMaterial({ color: 0xc5ced2, roughness: 0.27, metalness: 0.88, side: THREE.DoubleSide });
   const vesselBody = new THREE.Mesh(vesselBodyGeo, vesselBodyMat);
   vesselBody.position.set(vesselX, vesselY + vesselH / 2, 0);
   vesselBody.castShadow = true;
@@ -1570,7 +1601,7 @@ function initPump3D(container) {
 
   // Vessel top dome (hemisphere)
   const topDomeGeo = new THREE.SphereGeometry(vesselR, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-  const topDomeMat = new THREE.MeshStandardMaterial({ color: 0xbbbbc0, roughness: 0.3, metalness: 0.5, transparent: true, opacity: 0.4 });
+  const topDomeMat = new THREE.MeshStandardMaterial({ color: 0xb7c3c9, roughness: 0.28, metalness: 0.82 });
   const topDome = new THREE.Mesh(topDomeGeo, topDomeMat);
   topDome.position.set(vesselX, vesselY + vesselH, 0);
   pump3D.vesselTop = topDome;
@@ -1730,7 +1761,7 @@ function initPump3D(container) {
   const checkValveGroup = new THREE.Group();
   // Valve body - two flanges with a center body
   const cvFlangeGeo = new THREE.CylinderGeometry(pipeR * 2.2, pipeR * 2.2, 0.04, 16);
-  const cvFlangeMat = new THREE.MeshStandardMaterial({ color: 0x78350f, metalness: 0.8, roughness: 0.25 });
+  const cvFlangeMat = new THREE.MeshStandardMaterial({ color: 0x8d9ba1, metalness: 0.85, roughness: 0.3 });
   const cvFlangeTop = new THREE.Mesh(cvFlangeGeo, cvFlangeMat);
   cvFlangeTop.position.y = 0.1;
   checkValveGroup.add(cvFlangeTop);
@@ -1750,8 +1781,12 @@ function initPump3D(container) {
     });
   }
   addFlangeBolts(checkValveGroup, 0.1, -0.1);
-  const cvBodyMat = new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.7, roughness: 0.3 });
-  const cvBody = new THREE.Mesh(new THREE.CylinderGeometry(pipeR * 1.8, pipeR * 1.8, 0.2, 16), cvBodyMat);
+  const cvBodyMat = new THREE.MeshStandardMaterial({ color: 0x9ca9ae, metalness: 0.82, roughness: 0.32 });
+  const cvBody = new THREE.Mesh(new THREE.LatheGeometry([
+    new THREE.Vector2(pipeR * 1.2, -0.10), new THREE.Vector2(pipeR * 1.55, -0.075),
+    new THREE.Vector2(pipeR * 1.75, -0.035), new THREE.Vector2(pipeR * 1.75, 0.035),
+    new THREE.Vector2(pipeR * 1.55, 0.075), new THREE.Vector2(pipeR * 1.2, 0.10)
+  ], 32), cvBodyMat);
   checkValveGroup.add(cvBody);
   // Arrow indicator on body (flow direction)
   const cvArrow = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.08, 6), new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xfbbf24, emissiveIntensity: 0.3 }));
@@ -1767,19 +1802,19 @@ function initPump3D(container) {
   // --- Globe Valve (industrial with bonnet, stem, handwheel) ---
   const globeValveGroup = new THREE.Group();
   // Valve body (bulge shape)
-  const gvBodyMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, metalness: 0.75, roughness: 0.3 });
-  const gvBody = new THREE.Mesh(new THREE.SphereGeometry(pipeR * 1.8, 16, 16), gvBodyMat);
+  const gvBodyMat = new THREE.MeshStandardMaterial({ color: 0xaeb8bc, metalness: 0.82, roughness: 0.3 });
+  const gvBody = new THREE.Mesh(new THREE.SphereGeometry(pipeR * 1.8, 32, 24), gvBodyMat);
   globeValveGroup.add(gvBody);
   // Flanges
-  const gvFlangeTop = new THREE.Mesh(cvFlangeGeo.clone(), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, metalness: 0.8, roughness: 0.25 }));
+  const gvFlangeTop = new THREE.Mesh(cvFlangeGeo.clone(), cvFlangeMat);
   gvFlangeTop.position.y = 0.12;
   globeValveGroup.add(gvFlangeTop);
-  const gvFlangeBot = new THREE.Mesh(cvFlangeGeo.clone(), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, metalness: 0.8, roughness: 0.25 }));
+  const gvFlangeBot = new THREE.Mesh(cvFlangeGeo.clone(), cvFlangeMat);
   gvFlangeBot.position.y = -0.12;
   globeValveGroup.add(gvFlangeBot);
   addFlangeBolts(globeValveGroup, 0.12, -0.12);
   // Bonnet (cylindrical top)
-  const gvBonnet = new THREE.Mesh(new THREE.CylinderGeometry(pipeR * 0.8, pipeR * 1.2, 0.15, 12), new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.7, roughness: 0.3 }));
+  const gvBonnet = new THREE.Mesh(new THREE.CylinderGeometry(pipeR * 0.8, pipeR * 1.2, 0.15, 24), gvBodyMat);
   gvBonnet.position.set(pipeR * 1.8 + 0.08, 0, 0);
   gvBonnet.rotation.z = -Math.PI / 2;
   globeValveGroup.add(gvBonnet);
@@ -1793,6 +1828,13 @@ function initPump3D(container) {
   gvWheel.position.set(pipeR * 1.8 + 0.4, 0, 0);
   gvWheel.rotation.y = Math.PI / 2;
   globeValveGroup.add(gvWheel);
+  const spokeGeo = new THREE.BoxGeometry(0.012, 0.18, 0.012);
+  for (let spoke = 0; spoke < 4; spoke++) {
+    const bar = new THREE.Mesh(spokeGeo, gvWheel.material);
+    bar.position.copy(gvWheel.position);
+    bar.rotation.x = spoke * Math.PI / 4;
+    globeValveGroup.add(bar);
+  }
   globeValveGroup.position.set(disX, elbowY + 1.0, 0);
   pump3D.globeValve = globeValveGroup;
   pump3D.scene.add(globeValveGroup);
@@ -2567,7 +2609,7 @@ function updatePump3DFromResults() {
   // Transparent pipe walls reveal the fluid inside; particle radius remains
   // smaller than the smallest displayed bore even for small duty nozzles.
   [pump3D.suctionPipeV,pump3D.suctionPipeH,pump3D.dischargePipe].forEach(function(pipe){
-    if(pipe&&pipe.material){pipe.material.transparent=true;pipe.material.opacity=0.58;pipe.material.depthWrite=false;pipe.material.metalness=0.75;pipe.material.roughness=0.25;}
+    if(pipe&&pipe.material){pipe.material.transparent=true;pipe.material.opacity=0.78;pipe.material.depthWrite=false;pipe.material.color.setHex(0xb5c0c5);pipe.material.metalness=0.82;pipe.material.roughness=0.26;}
   });
   pump3D.particles.forEach(function(p){p.scale.setScalar(Math.min(1,Math.min(sucScale,disScale)));updatePumpParticlePosition(p);});
   const sucHLenFixed = sucX - vesselX;
@@ -19990,6 +20032,8 @@ function updateGas3D() {
     body += '<g transform="translate(' + vesselMidX + ' 0) scale(' + tankScaleX.toFixed(3) + ' 1) translate(-' + vesselMidX + ' 0)">';
     body += '<rect x="90" y="' + vesselTopY.toFixed(1) + '" width="100" height="' + vesselH.toFixed(1)
       + '" rx="4" fill="url(#tankG)" stroke="#344555" stroke-width="2"/>'
+      + '<rect x="91" y="' + vesselTopY.toFixed(1) + '" width="98" height="' + vesselH.toFixed(1)
+      + '" fill="url(#tankBrush)" opacity="0.28"/>'
       + '<path d="M 93 ' + (vesselTopY + vesselH * 0.25).toFixed(1) + ' H187 M93 ' + (vesselTopY + vesselH * 0.75).toFixed(1) + ' H187" stroke="#758593" stroke-width="0.8" opacity="0.8"/>';
     res(90, vesselTopY - 2, 100, vesselH + 12);
 
@@ -20432,7 +20476,8 @@ function updateGas3D() {
       + '" data-vessel-base-y="' + vesselBaseY.toFixed(2) + '" data-vessel-top-y="' + vesselTopY.toFixed(2)
       + '" data-discharge-break="' + (upperBreak || lowerBreak) + '" viewBox="' + L.viewBox(14) + '" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"'
       + ' style="display:block;width:100%;height:auto;max-height:calc(100vh - 210px);background:#f8fafc;border-radius:8px;border:1px solid #cbd5e1;font-family:Arial,Helvetica,sans-serif;">'
-      + '<defs><linearGradient id="tankG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#455966"/><stop offset="9%" stop-color="#8398a4"/><stop offset="19%" stop-color="#c9d6dc"/><stop offset="31%" stop-color="#f2f6f7"/><stop offset="47%" stop-color="#a1b1ba"/><stop offset="63%" stop-color="#d7e1e5"/><stop offset="82%" stop-color="#8da1aa"/><stop offset="100%" stop-color="#465d69"/></linearGradient>'
+      + '<defs><pattern id="tankBrush" width="8" height="4" patternUnits="userSpaceOnUse"><path d="M0 0.5 H8 M0 2.5 H8" stroke="#f3f8fa" stroke-width="0.45"/><path d="M0 1.5 H8" stroke="#637782" stroke-width="0.3"/></pattern>'
+      + '<linearGradient id="tankG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#455966"/><stop offset="9%" stop-color="#8398a4"/><stop offset="19%" stop-color="#c9d6dc"/><stop offset="31%" stop-color="#f2f6f7"/><stop offset="47%" stop-color="#a1b1ba"/><stop offset="63%" stop-color="#d7e1e5"/><stop offset="82%" stop-color="#8da1aa"/><stop offset="100%" stop-color="#465d69"/></linearGradient>'
       + '<linearGradient id="liquidG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0271a6"/><stop offset="50%" stop-color="#39c4ec"/><stop offset="100%" stop-color="#005f9b"/></linearGradient>'
       + '<linearGradient id="steelG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#647987"/><stop offset="40%" stop-color="#edf4f6"/><stop offset="100%" stop-color="#617987"/></linearGradient>'
       + '<linearGradient id="fittingG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#344c5a"/><stop offset="16%" stop-color="#839ba6"/><stop offset="35%" stop-color="#dbe5e8"/><stop offset="48%" stop-color="#f5f9f9"/><stop offset="64%" stop-color="#a4b7bf"/><stop offset="84%" stop-color="#718996"/><stop offset="100%" stop-color="#3a5260"/></linearGradient>'
