@@ -41,6 +41,13 @@ AROPUMPOPERATING.animate({rotorGroup:aoddBuilt.rotor,operatingPanel:aoddPanel,fl
 const aoddShifts=aoddBuilt.rotor.children.map((child,index)=>child.position.x-aoddInitial[index]);
 assert(aoddShifts.length===2 && Math.abs(aoddShifts[0])>0.001 && Math.abs(aoddShifts[0]-aoddShifts[1])<1e-12,'AODD diaphragms travel together on common shaft');
 console.log('PASS air-operated double diaphragm common-shaft motion');
+const hose=pumpLiveArchetypeMesh('peristaltic','peristaltic-hose',{});
+const hosePanel=AROPUMPLIVEPANEL.buildLivePumpPanelData({familyId:'peristaltic-hose',duty,nozzles});
+const arm=hose.rotor.children.find(child=>child.userData.partName==='Rotor arm');
+const q0=arm.quaternion.clone(), p0=arm.position.clone();
+AROPUMPOPERATING.animate({rotorGroup:hose.rotor,operatingPanel:hosePanel,flowSimOn:true},8);
+assert(!arm.position.equals(p0) && Math.abs(arm.quaternion.dot(q0))<0.9999,'hose arm orbits and rotates with carrier');
+console.log('PASS peristaltic rotor arm follows carrier rotation');
 assert.equal(panel.dutyReadout.suctionPressureBarA,1.2);
 assert.equal(panel.dutyReadout.shaftKw,19);
 assert.equal(AROPUMPOPERATING.operatingData(panel).elevationDelta,24);

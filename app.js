@@ -22102,6 +22102,8 @@ function updateGas3D() {
     pumpLiveViewer3D.dimsKey = liveDimsKey;
     var built = pumpLiveArchetypeMesh(panel.archetype.key, panel.familyId, liveDims);
     if (!built.group.children.length) { pumpLiveViewer3D.currentGroup = null; pumpLiveViewer3D.rotorGroup = null; pumpLiveViewer3D.archetypeKey = null; pumpLiveViewer3D.familyId = null; return; }
+    // Apply the same illustrative family geometry as the reference viewer.
+    if (window.AROPUMPREF3D && window.AROPUMPREF3D.enhanceFamily) window.AROPUMPREF3D.enhanceFamily(built, panel.familyId);
     if (window.AROPUMPOPERATING) window.AROPUMPOPERATING.decorate(panel, built);
     pumpLiveViewer3D.scene.add(built.group);
     pumpLiveViewer3D.currentGroup = built.group;
@@ -22130,6 +22132,7 @@ function updateGas3D() {
       pumpLiveViewer3D.caseMat.transparent = cutOn;
       pumpLiveViewer3D.caseMat.opacity = cutOn ? 0.32 : 1;
       pumpLiveViewer3D.caseMat.depthWrite = !cutOn;
+      if (window.AROPUMPREF3D) window.AROPUMPREF3D.setSectionVisibility(built.group,cutOn);
     }
     /* Auto-fit the camera to this family's actual bounding box, keeping
        the viewer's current orbit angle — some archetypes (vertical
@@ -22258,6 +22261,7 @@ function fitPumpLiveCameraToModel() {
           v3.caseMat.opacity = spec.cutaway ? 0.32 : 1;
           v3.caseMat.depthWrite = !spec.cutaway;
         }
+        if (window.AROPUMPREF3D) window.AROPUMPREF3D.setSectionVisibility(v3.currentGroup,!!spec.cutaway);
         v3.renderer.render(v3.scene, v3.camera);
         out[spec.key] = v3.renderer.domElement.toDataURL('image/png');
       });
@@ -22269,6 +22273,7 @@ function fitPumpLiveCameraToModel() {
       v3.caseMat.opacity = savedCutaway ? 0.32 : 1;
       v3.caseMat.depthWrite = !savedCutaway;
     }
+    if (window.AROPUMPREF3D) window.AROPUMPREF3D.setSectionVisibility(v3.currentGroup,savedCutaway);
     v3.cutawayOn = savedCutaway;
     v3.controls.update();
     v3.renderer.render(v3.scene, v3.camera);

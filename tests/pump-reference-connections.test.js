@@ -69,3 +69,41 @@ touching(stator,neck2,'progressive discharge neck enters stator');
 touching(neck2,pipe,'progressive discharge neck reaches nozzle');
 touching(byName(progressive.group,'Progressive cavity drive shaft'),byName(progressive.group,'Electric motor'),'progressive drive shaft meets motor');
 console.log('PASS progressive cavity discharge and drive connections');
+
+// Reference and industrial views share this same enhancement entry point.
+// Check the common family mapping and continuity at both ends of the
+// supported motor-size scaling range, not just the reference's default.
+for (const [key,id] of [
+  ['centrifugal-horizontal','esc-oh2'],['submersible','submersible-dewatering'],
+  ['centrifugal-vertical','axial-mixed-flow'],['reciprocating-piston','piston-pump'],
+  ['diaphragm','diaphragm-mechanical'],['diaphragm','aodd'],['gear-lobe-vane','vane-pump'],
+  ['gear-lobe-vane','gear-external'],['screw','screw-pump'],['progressive-cavity','pc-pump'],
+  ['gear-lobe-vane','lobe-rotary'],['peristaltic','peristaltic-hose']
+]) {
+  const item=pumpLiveArchetypeMesh(key,id,{});
+  assert(AROPUMPREF3D.enhanceFamily(item,id),id+' has shared family model');
+  item.group.updateMatrixWorld(true);
+  item.group.traverse(o=>{if(o.geometry && o.geometry.attributes.position) assert(Array.from(o.geometry.attributes.position.array).every(Number.isFinite),id+' finite geometry');});
+}
+for (const motorKw of [0.1,1000]) {
+  for (const [key,id,drive] of [
+    ['diaphragm','diaphragm-mechanical','Motor drive coupling'],
+    ['reciprocating-piston','piston-pump','Piston motor drive shaft'],
+    ['progressive-cavity','pc-pump','Progressive cavity drive shaft']
+  ]) {
+    const item=pumpLiveArchetypeMesh(key,id,{motorKw});
+    AROPUMPREF3D.enhanceFamily(item,id); item.group.updateMatrixWorld(true);
+    const motor=byName(item.group,'Electric motor');
+    const body=find(motor,o=>o.isMesh && o.geometry.type==='CylinderGeometry');
+    touching(body,byName(item.group,drive),id+' drive meets scaled motor '+motorKw+' kW');
+  }
+}
+require('../lib/aro-pumpstandard.js');
+require('../lib/aro-pumplivepanel.js');
+for (const family of AROPUMPSTANDARD.ROWS) {
+  const panel=AROPUMPLIVEPANEL.buildLivePumpPanelData({familyId:family.id,duty:{Q_m3h:10},nozzles:{}});
+  const item=pumpLiveArchetypeMesh(panel.archetype.key,family.id,{});
+  assert(AROPUMPREF3D.enhanceFamily(item,family.id),family.id+' is represented in both viewers');
+  assert(Object.values(AROPUMPREF3D.families).some(f=>f.id===family.id),family.id+' has a reference option');
+}
+console.log('PASS shared family models and scaled motor connections');
