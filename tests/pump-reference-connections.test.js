@@ -44,3 +44,28 @@ touching(neck,casing,'vane neck enters casing bounding envelope');
 const shellBottomAtNozzle = 0.9 - Math.sqrt(0.72**2 - 0.32**2);
 assert(box(neck).max.y > shellBottomAtNozzle, 'vane neck reaches curved shell');
 console.log('PASS vane nozzle reaches curved casing');
+
+const piston = pumpLiveArchetypeMesh('reciprocating-piston','piston-pump',{});
+AROPUMPREF3D.connectReferenceAssembly(THREE,piston,'piston');
+piston.group.updateMatrixWorld(true);
+const cylinder = byName(piston.group,'Fluid cylinder');
+const packing = byName(piston.group,'Piston packing housing');
+const crankcase = find(piston.group,o => o.isMesh && o.geometry.type === 'BoxGeometry' && o.geometry.parameters.width === 1.1 && Math.abs(o.position.x-1.55)<0.001);
+touching(cylinder,packing,'piston cylinder meets packing housing');
+touching(packing,crankcase,'piston packing housing meets power end');
+const pistonDrive=byName(piston.group,'Piston motor drive shaft');
+const pistonMotor=byName(piston.group,'Electric motor');
+touching(pistonDrive,pistonMotor,'piston drive shaft reaches motor');
+touching(byName(piston.group,'Piston discharge flange neck'),byName(piston.group,'Discharge valve housing'),'piston discharge neck meets valve');
+console.log('PASS piston cylinder, drive and discharge connections');
+
+const progressive = pumpLiveArchetypeMesh('progressive-cavity','pc-pump',{});
+AROPUMPREF3D.connectReferenceAssembly(THREE,progressive,'progressive');
+progressive.group.updateMatrixWorld(true);
+const stator=find(progressive.group,o=>o.isMesh && o.material===progressive.caseMat && o.geometry.type==='CylinderGeometry' && Math.abs(o.position.x)<0.001);
+const neck2=byName(progressive.group,'Progressive cavity discharge neck');
+const pipe=find(progressive.group,o=>o.isMesh && o.geometry.type==='CylinderGeometry' && Math.abs(o.position.y-1.55)<0.001);
+touching(stator,neck2,'progressive discharge neck enters stator');
+touching(neck2,pipe,'progressive discharge neck reaches nozzle');
+touching(byName(progressive.group,'Progressive cavity drive shaft'),byName(progressive.group,'Electric motor'),'progressive drive shaft meets motor');
+console.log('PASS progressive cavity discharge and drive connections');

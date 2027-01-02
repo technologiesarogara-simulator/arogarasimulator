@@ -33,6 +33,14 @@ for(const family of AROPUMPSTANDARD.ROWS){
   console.log('PASS geometry, flow, motion: '+family.id);
 }
 const panel=AROPUMPLIVEPANEL.buildLivePumpPanelData({familyId:'esc-oh2',duty,nozzles});
+// AODD diaphragm faces share one shaft and therefore translate together.
+const aoddBuilt=pumpLiveArchetypeMesh('diaphragm','aodd',{});
+const aoddPanel=AROPUMPLIVEPANEL.buildLivePumpPanelData({familyId:'aodd',duty,nozzles});
+const aoddInitial=aoddBuilt.rotor.children.map(child=>child.position.x);
+AROPUMPOPERATING.animate({rotorGroup:aoddBuilt.rotor,operatingPanel:aoddPanel,flowSimOn:true},8);
+const aoddShifts=aoddBuilt.rotor.children.map((child,index)=>child.position.x-aoddInitial[index]);
+assert(aoddShifts.length===2 && Math.abs(aoddShifts[0])>0.001 && Math.abs(aoddShifts[0]-aoddShifts[1])<1e-12,'AODD diaphragms travel together on common shaft');
+console.log('PASS air-operated double diaphragm common-shaft motion');
 assert.equal(panel.dutyReadout.suctionPressureBarA,1.2);
 assert.equal(panel.dutyReadout.shaftKw,19);
 assert.equal(AROPUMPOPERATING.operatingData(panel).elevationDelta,24);
