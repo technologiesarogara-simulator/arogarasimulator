@@ -5197,6 +5197,7 @@ function runActualPumpCalculations(isApplyAction) {
       });
       renderPumpFamilySelection(familySelectionResult);
       if (window.state && window.state.pump && window.state.pump.results && familySelectionResult.top) {
+        window.state.pump.results.selectedPumpFamilyId = familySelectionResult.top.id;
         window.state.pump.results.selectedPumpFamily = familySelectionResult.top.name;
         window.state.pump.results.selectedPumpHierarchy = pumpFamilyNotation(familySelectionResult.top);
         window.state.pump.results.selectedPumpRule = pumpFamilyDutyRule(familySelectionResult.top);
@@ -6678,9 +6679,16 @@ function renderPumpLivePanel(result, duty, nozzles, moc, sealPlan) {
   renderPumpLivePanel._last = { result: result, duty: duty, nozzles: nozzles, moc: moc, sealPlan: sealPlan };
 
   var chosenFamId = pumpDecisionState.override.family || result.top.id;
-  var panelData = window.AROPUMPLIVEPANEL.buildLivePumpPanelData({ familyId: chosenFamId, duty: duty, nozzles: nozzles, moc: moc });
   var chosenFamily = result.ranked.filter(function (f) { return f.id === chosenFamId; })[0] || result.top;
+  var panelData = window.AROPUMPLIVEPANEL.buildLivePumpPanelData({ familyId: chosenFamily.id, duty: duty, nozzles: nozzles, moc: moc });
   var selectionReason = (chosenFamily.reasons || []).slice(0, 2).join(' ');
+  // Keep drawing and report on the same selected family as the live model.
+  if (window.state && window.state.pump && window.state.pump.results) {
+    window.state.pump.results.selectedPumpFamilyId = chosenFamily.id;
+    window.state.pump.results.selectedPumpFamily = chosenFamily.name;
+    window.state.pump.results.selectedPumpHierarchy = pumpFamilyNotation(chosenFamily);
+    window.state.pump.results.selectedPumpRule = pumpFamilyDutyRule(chosenFamily);
+  }
 
   if (!panelData.applicable) {
     if (noteBox) noteBox.textContent = panelData.reason || 'DATA REQUIRED';
@@ -20199,6 +20207,14 @@ function updateGas3D() {
     }
     var sucPipeY = pumpY;
 
+    // Render the selected family from the same result that drives the live view.
+    // Port orientations and equipment dimensions are schematic, not vendor data.
+    var familyArt = window.AROPUMP2DFAMILY && window.AROPUMP2DFAMILY.render(pOut.selectedPumpFamilyId);
+    if (familyArt) {
+      body += '<g transform="translate(' + pumpCX + ' ' + pumpY.toFixed(1) + ')">' + familyArt.svg + '</g>'
+        + '<text x="' + pumpCX + '" y="' + (pumpY + 42).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#334155">' + esc(familyArt.label) + '</text>'
+        + '<text x="' + (pumpCX + 62) + '" y="' + (pumpY + 42).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#334155">' + esc(familyArt.driver) + (familyArt.driver === 'MOTOR' ? ' ' + (pOut.stdMotorKw || 0).toFixed(1) + ' kW' : '') + '</text>';
+    } else {
     // Conceptual process-pump assembly. Its silhouette is illustrative, not
     // a manufacturer model or an assertion about the selected pump family.
     body += '<g transform="translate(' + pumpCX + ' ' + pumpY.toFixed(1) + ')">'
@@ -20220,6 +20236,7 @@ function updateGas3D() {
     }
     body += '</g><text x="' + pumpCX + '" y="' + (pumpY + 42).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#334155">GENERIC PUMP</text>'
       + '<text x="' + (pumpCX + 62) + '" y="' + (pumpY + 42).toFixed(1) + '" text-anchor="middle" font-size="7" fill="#334155">MOTOR ' + (pOut.stdMotorKw || 0).toFixed(1) + ' kW</text>';
+    }
     res(pumpCX - 30, pumpY - 30, 117, 60);
     res(pumpCX - 42, pumpY + 33, 151, 12);
 
@@ -20486,6 +20503,8 @@ function updateGas3D() {
       { size: 7, anchor: 'middle', fill: '#475569', alt: [{ x: 470, y: 50, anchor: 'middle' }, { x: 470, y: 65, anchor: 'middle' }] });
     T(vesselShellHeight > 0 ? 'Vessel diameter and equipment geometry are illustrative.' : 'Vessel dimensions are illustrative; shell height was not provided.', 470, 52,
       { size: 7, anchor: 'middle', fill: '#475569', alt: [{ x: 470, y: 68, anchor: 'middle' }, { x: 470, y: 84, anchor: 'middle' }] });
+    if (familyArt) T(familyArt.installationCaution ? 'Submersible placement and nozzle orientations are schematic; verify actual installation.' : 'Pump family and port orientations are illustrative; verify manufacturer arrangement.', 470, 84,
+      { size: 7, anchor: 'middle', fill: '#475569', alt: [{ x: 470, y: 100, anchor: 'middle' }, { x: 470, y: 116, anchor: 'middle' }] });
     /* The sheet is exactly as big as the drawing needs. */
     return '<svg data-grade-y="' + gradeY.toFixed(2) + '" data-pump-y="' + pumpY.toFixed(2)
       + '" data-vessel-base-y="' + vesselBaseY.toFixed(2) + '" data-vessel-top-y="' + vesselTopY.toFixed(2)

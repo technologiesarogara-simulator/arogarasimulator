@@ -6,6 +6,8 @@ const vm = require('vm');
 const assert = require('assert');
 global.window = global;
 require('../lib/aro-layout.js');
+require('../lib/aro-pumpstandard.js');
+require('../lib/aro-pumpfamilyschematic.js');
 global.pumpTankIsOpen = mode => mode !== 'closed_tank';
 global.nozzleLabel = n => n ? 'NPS ' + n.nps + ' (ID ' + n.id.toFixed(1) + ' mm)' : 'DATA REQUIRED';
 global.pressureBasisMark = x => x;
@@ -45,6 +47,15 @@ run('77 m discharge preserves 5 m supports and shell height',
     assert(s.includes('data-discharge-break="true"') && s.includes('Discharge riser shortened at break'));
   });
 run('fittings disabled or changed',{schematicFittings:{ball:true,suctionKind:'GLOBE',strainer:false,check:false,globe:false}}, {},s=>{assert(!s.includes('>STRAINER</text>'));assert(!s.includes('>CHECK</text>'));assert(s.includes('>GLOBE</text>'));});
+for (const family of AROPUMPSTANDARD.ROWS) {
+  run('family illustration '+family.id,{}, {selectedPumpFamilyId:family.id},s=>{
+    assert(s.includes('data-pump-family="'+family.id+'"'),'selected family must drive the drawing');
+    assert(s.includes('port orientations are illustrative') || s.includes('Submersible placement and nozzle orientations are schematic'));
+    if(family.id==='aodd') assert(s.includes('>AIR DRIVE</text>'),'air-operated pump must not show a motor');
+    if(family.id.startsWith('submersible-')) assert(s.includes('Submersible placement and nozzle orientations are schematic'));
+  });
+}
+run('unknown family is generic',{}, {selectedPumpFamilyId:'not-a-family'},s=>assert(s.includes('data-pump-family="generic"')));
 for (const [a,b] of [[6,4],[4,2],[2,3]]) {
   run('independent NPS '+a+'/'+b,{schematicPipe:{suction:{nps:a},discharge:{nps:b}}}, {},s=>{
     const widths=[...s.matchAll(/stroke="#263744" stroke-width="([\d.]+)" stroke-linecap="round" stroke-linejoin="round"/g)].map(m=>Number(m[1]));
